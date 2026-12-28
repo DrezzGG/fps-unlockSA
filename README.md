@@ -6,7 +6,8 @@ A lightweight AML plugin for GTA San Andreas Android. It switches EGL VSync on o
 
 - Turns EGL VSync off for an uncapped frame rate (VSyinc=0).
 - Can restore the normal EGL VSync interval (VSyinc=1).
-- Applies the selected interval again when the EGL surface or setting changes.
+- The setting is available in GTA SA's built-in **Settings > Game** tab through SAUtils.
+- The selected value is saved to net.drezz.VSyincLimiter.ini.
 - No separate built-in mod menu is added.
 - Supports 32-bit ARM and 64-bit ARM.
 
@@ -19,23 +20,25 @@ A lightweight AML plugin for GTA San Andreas Android. It switches EGL VSync on o
 
 ## Configuration
 
-The plugin uses the configuration file net.drezz.VSyincLimiter.ini.
-
-Default configuration:
+Configuration filename: net.drezz.VSyincLimiter.ini
 
 ```ini
+; VSyinc Limiter configuration
+; Author: Drezz
+; Credits: RusJJ, GitHub
+
 [General]
 VSyinc=0
 ; 1= On (fps limit hz)
 ; 0= VSynic Limiter Off (limit fps unlock)
 ```
 
-The VSyinc option is registered through AML configuration binding for the SAUtils Mods settings. No separate built-in settings menu is added.
+The Game tab entry is registered through the SAUtils interface. AML and SAUtils (v1.4 or newer) are required.
 
 ## Credits
 
 - Author: Drezz
-- Credit: RusJJ, GitHub
+- Credits: RusJJ, GitHub
 
 ## Notes
 
