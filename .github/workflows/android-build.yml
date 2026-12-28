@@ -1,0 +1,62 @@
+name: Android NDK Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: armeabi-v7a
+          - abi: arm64-v8a
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK package
+        run: sdkmanager "ndk;26.3.11579264"
+
+      - name: Fetch AML SDK
+        run: |
+          git clone https://github.com/RusJJ/AndroidModLoader.git deps/aml
+          git -C deps/aml checkout 69451dcf99c00b25a666e40cebf990551bb6d145
+
+      - name: Fetch GTA SA PSDK
+        run: |
+          git clone https://github.com/AndroidModLoader/aml-psdk.git deps/psdk
+          git -C deps/psdk checkout bab55f8278a897785d7a34cf4a1d6e2b4f66a906
+
+      - name: Build native library
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
+        run: |
+          chmod +x "$ANDROID_NDK_HOME/ndk-build"
+          "$ANDROID_NDK_HOME/ndk-build" \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=android.mk \
+            NDK_APPLICATION_MK=Application.mk \
+            APP_ABI=${{ matrix.abi }} \
+            V=1
+
+      - name: Upload native library
+        uses: actions/upload-artifact@v4
+        with:
+          name: fps-unlockSA-${{ matrix.abi }}
+          path: libs/${{ matrix.abi }}/*.so
+          if-no-files-found: error
+          retention-days: 14
