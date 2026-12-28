@@ -9,10 +9,12 @@ else
     LOCAL_MODULE := VSyncUnlockFps64
 endif
 
-LOCAL_SRC_FILES  := main.cpp mod/logger.cpp mod/config.cpp
-LOCAL_C_INCLUDES := $(LOCAL_PATH) $(LOCAL_PATH)/psdk
-LOCAL_CXXFLAGS   += -O2 -DNDEBUG -std=c++17
-LOCAL_LDLIBS     += -llog -ldl -lEGL
+LOCAL_SRC_FILES := main.cpp \
+    deps/aml/mod/logger.cpp \
+    deps/aml/mod/config.cpp
 
-include $(BUILD_SHARED_LIBR
-ARY)
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/deps/aml $(LOCAL_PATH)/deps/psdk
+LOCAL_CXXFLAGS += -O2 -DNDEBUG -std=c++17
+LOCAL_LDLIBS += -llog -ldl -lEGL
+
+include $(BUILD_SHARED_LIBRARY)
