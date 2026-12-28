@@ -7,10 +7,23 @@
 #include <EGL/egl.h>
 #include <dlfcn.h>
 
+#include "isautils.h"
+
 MYMODCFGNAME(net.drezz.vsyinclimiter, VSyincLimiter, 1.0, Drezz, net.drezz.VSyincLimiter)
 NEEDGAME(com.rockstargames.gtasa)
 
+BEGIN_DEPLIST()
+    ADD_DEPENDENCY_VER(net.rusjj.aml, 1.2)
+    ADD_DEPENDENCY_VER(net.rusjj.gtasa.utils, 1.4)
+END_DEPLIST()
+
 static ConfigEntry* g_vsyincSetting = nullptr;
+
+static const char* g_vsyincOptions[] =
+{
+    "Off (FPS Unlocked)",
+    "On (VSync)"
+};
 
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 {
@@ -35,6 +48,17 @@ DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
     return SwapBuffers(display, surface);
 }
 
+static void OnVSyncSettingChanged(int oldValue, int newValue, void* data)
+{
+    if(!g_vsyincSetting) return;
+
+    newValue = (newValue != 0) ? 1 : 0;
+    g_vsyincSetting->SetInt(newValue);
+    cfg->Save();
+
+    logger->Info("VSyinc setting changed: %d", newValue);
+}
+
 ON_MOD_LOAD()
 {
     logger->SetTag("VSyincLimiter");
@@ -56,4 +80,28 @@ ON_MOD_LOAD()
     {
         logger->Error("eglSwapBuffers symbol not found");
     }
+}
+
+ON_ALL_MODS_LOAD()
+{
+    ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");
+    if(!sautils)
+    {
+        logger->Error("SAUtils interface not found; Game settings entry was not registered");
+        return;
+    }
+
+    const int currentValue = g_vsyincSetting ? g_vsyincSetting->GetInt() : 0;
+    sautils->AddClickableItem(
+        SetType_Game,
+        "VSyinc",
+        currentValue,
+        0,
+        1,
+        g_vsyincOptions,
+        OnVSyncSettingChanged,
+        nullptr
+    );
+
+    logger->Info("VSyinc setting registered in GTA SA Game settings");
 }
