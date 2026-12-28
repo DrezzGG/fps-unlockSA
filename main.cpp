@@ -1,5 +1,5 @@
-// UnlockFPS - GTA San Andreas Android (AML)
-// Purpose: disable EGL VSync only. No FPS cap modification.
+// VSyinc Limiter - GTA San Andreas Android (AML)
+// Controls EGL VSync only. Does not modify GTA SA's internal FPS limiter.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
 #include <mod/config.h>
@@ -7,26 +7,28 @@
 #include <EGL/egl.h>
 #include <dlfcn.h>
 
-MYMODCFG(net.unlockfps.sa, UnlockFPS, 1.0, Drezz)
+MYMODCFGNAME(net.drezz.vsyinclimiter, VSyincLimiter, 1.0, Drezz, net.drezz.VSyincLimiter)
 NEEDGAME(com.rockstargames.gtasa)
 
-static bool g_disableVSync = true;
+static ConfigEntry* g_vsyincSetting = nullptr;
 
-// Apply swap interval zero when the EGL surface changes.
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 {
     static EGLSurface configuredSurface = EGL_NO_SURFACE;
+    static int configuredInterval = -1;
+    const int interval = (g_vsyincSetting && g_vsyincSetting->GetInt() == 1) ? 1 : 0;
 
-    if(g_disableVSync && configuredSurface != surface)
+    if(configuredSurface != surface || configuredInterval != interval)
     {
-        if(eglSwapInterval(display, 0) == EGL_TRUE)
+        if(eglSwapInterval(display, interval) == EGL_TRUE)
         {
             configuredSurface = surface;
-            logger->Info("VSync disabled for EGL surface");
+            configuredInterval = interval;
+            logger->Info("EGL swap interval applied: %d", interval);
         }
         else
         {
-            logger->Error("eglSwapInterval(0) failed");
+            logger->Error("eglSwapInterval(%d) failed", interval);
         }
     }
 
@@ -35,9 +37,11 @@ DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 
 ON_MOD_LOAD()
 {
-    logger->SetTag("UnlockFPS");
+    logger->SetTag("VSyincLimiter");
 
-    g_disableVSync = cfg->GetBool("DisableVSync", true, "Settings");
+    g_vsyincSetting = cfg->Bind("VSyinc", 0, "General");
+    if(g_vsyincSetting)
+        g_vsyincSetting->Clamp(0, 1);
     cfg->Save();
 
     void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
