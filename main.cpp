@@ -21,8 +21,8 @@ static ConfigEntry* g_vsyincSetting = nullptr;
 
 static const char* g_vsyincOptions[] =
 {
-    "Off (FPS Unlocked)",
-    "On (VSync)"
+    "Off",
+    "On"
 };
 
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
