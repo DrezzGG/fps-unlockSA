@@ -34,10 +34,12 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "ndk;26.3.11579264"
 
-      - name: Fetch AML headers and sources
+      - name: Fetch AML and SAUtils headers
         run: |
           git clone https://github.com/RusJJ/AndroidModLoader.git deps/aml
           git -C deps/aml checkout 69451dcf99c00b25a666e40cebf990551bb6d145
+          git clone https://github.com/AndroidModLoader/SAUtils.git deps/sautils
+          git -C deps/sautils checkout ace8752de2d0fa502b027bd0a9c6ca2d3bcd04e8
 
       - name: Compile
         run: |
