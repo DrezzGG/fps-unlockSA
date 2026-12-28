@@ -1,0 +1,82 @@
+name: Publish VSyinc Limiter Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Release tag
+        required: true
+        default: v1.0.0
+      source_run_id:
+        description: Successful Android build workflow run ID
+        required: true
+        default: "52258305782"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    name: Publish ARM32 and ARM64 binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download ARM32 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: VSyincLimiter-armeabi-v7a
+          path: release/armeabi-v7a
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download ARM64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: VSyincLimiter-arm64-v8a
+          path: release/arm64-v8a
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify and stage release binaries
+        run: |
+          set -euo pipefail
+          test -f release/armeabi-v7a/libVSyinc32.so
+          test -f release/arm64-v8a/libVSyinc64.so
+          mkdir -p dist
+          cp release/armeabi-v7a/libVSyinc32.so dist/
+          cp release/arm64-v8a/libVSyinc64.so dist/
+          ls -lh dist/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag_name }}
+          name: VSyinc Limiter ${{ inputs.tag_name }}
+          target_commitish: main
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            dist/libVSyinc32.so
+            dist/libVSyinc64.so
+          body: |
+            ## Requirements
+            - Android Mod Loader (AML) 1.2 or newer — required.
+            - MoreSettings — required to change GTA San Andreas' internal Frame Limiter.
+            - SAUtils 1.4 or newer — optional; adds the in-game VSyinc toggle. MoreSettings may also require SAUtils.
+
+            ## Binaries
+            - `libVSyinc32.so` — ARM32 (`armeabi-v7a`)
+            - `libVSyinc64.so` — ARM64 (`arm64-v8a`)
+
+            Install only the binary matching your device ABI. Do not install both variants together.
+
+            ## Configuration
+            - `VSyinc=0`: EGL VSync disabled.
+            - `VSyinc=1`: EGL VSync enabled.
+
+            Disabling VSync removes refresh-rate synchronization; it does not guarantee unlimited FPS. GTA SA's internal Frame Limiter may still cap the game at 30 FPS unless changed with MoreSettings. Disabling VSync may cause screen tearing and increase device load, heat, and battery use.
+
+            ## Credits
+            - Author: Drezz
+            - Credits: RusJJ, GitHub
