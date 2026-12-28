@@ -1,4 +1,4 @@
-name: Build VSyncUnlockFps
+name: Build VSyinc Limiter
 
 on:
   push:
@@ -51,7 +51,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: VSyncUnlockFps-${{ matrix.abi }}
-          path: libs/${{ matrix.abi }}/libunlockfps*.so
+          name: VSyincLimiter-${{ matrix.abi }}
+          path: libs/${{ matrix.abi }}/libVSyinc*.so
           if-no-files-found: error
           retention-days: 14
