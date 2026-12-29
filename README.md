@@ -13,7 +13,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 | LOD Distance | 50–150% | Implemented: writes the native `CRenderer::ms_lodDistScale` value |
 | Fix Physics High FPS | Off / On | Setting UI and config storage only; game-side fix pending |
 | PostFx | Off / Low / Medium / High | Setting UI and config storage only; engine-side patch pending |
-| Draw Distance | 0–500% | Implemented: updates native renderer LOD/far-clip distance globals; device validation pending |
+| Draw Distance | 0–500% | Implemented: updates native camera far-clip/horizon distance; device validation pending |
 | Shadow Quality | Off / Low / High | Setting UI and config storage only; engine-side patch pending |
 | Frame Pacing | Off / On | Setting UI and config storage only; frame-pacing implementation pending |
 | Fast Render Thread | Off / On | Setting UI and config storage only; thread behavior pending |
@@ -104,7 +104,7 @@ On startup, numeric settings are strictly parsed and normalized to their support
 ## Technical notes
 
 - The Framerate patch targets GTA SA 2.00 ARM32 and 2.10 ARM64.
-- Draw Distance (0–500%) updates `CRenderer::ms_lodDistScale`, `CRenderer::ms_fFarClipPlane`, and `CDraw::ms_fLODDistance` when those symbols are available. Its minimum value keeps a small non-zero far clip to avoid an invalid camera range.
+- Draw Distance (0–500%) updates `CRenderer::ms_fFarClipPlane` and `CDraw::ms_fLODDistance`, and applies the camera far clip through `RwCameraSetFarClipPlane`. It is separate from the `CRenderer::ms_lodDistScale` LOD Distance setting.
 - LOD Distance (50–150%) writes `CRenderer::ms_lodDistScale` directly. The native GTA SA default is 1.2 at 100%, as documented by the GTA SA reverse-engineering source and Plugin-SDK. It does not depend on GLES 3.x or texture LOD-bias support.
 - Diagnostic output is written as `drezz-booster.log` in the game's current working directory (no hard-coded Android storage path).
 - SAUtils 1.4 does not expose a public API to remove the game's built-in Display → Draw Distance row. Hiding that native row requires a separate GTA menu hook and is not included yet.
