@@ -35,7 +35,6 @@ static ConfigEntry* g_fastRenderThread = nullptr;
 static ConfigEntry* g_reflectionVehicle = nullptr;
 static ConfigEntry* g_reflectionDistance = nullptr;
 static ConfigEntry* g_shadowMode = nullptr;
-static ConfigEntry* g_shadowPixelScale = nullptr;
 
 static uintptr_t g_gtasa = 0;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
@@ -104,15 +103,6 @@ using CameraCreateFn = void* (*)(uintptr_t, uintptr_t, int);
 static RwCameraSetFarClipPlaneFn g_originalRwCameraSetFarClipPlane = nullptr;
 static CameraCreateFn g_originalCameraCreate = nullptr;
 static void* g_mainCamera = nullptr;
-
-// CShadowCamera::Create(int) allocates its shadow texture through
-// RwRasterCreate. Intercept only that scoped allocation so unrelated textures
-// retain their original dimensions.
-using ShadowCameraCreateFn = void* (*)(void*, int);
-using RwRasterCreateFn = void* (*)(int, int, int, int);
-static ShadowCameraCreateFn g_originalShadowCameraCreate = nullptr;
-static RwRasterCreateFn g_originalRwRasterCreate = nullptr;
-static bool g_insideShadowCameraCreate = false;
 
 static float GetDesiredFarClipPlane()
 {
@@ -303,45 +293,6 @@ static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
 }
 
 
-static int GetShadowPixelScale()
-{
-    return g_shadowPixelScale ? ClampValue(g_shadowPixelScale->GetInt(), 0, 100) : 100;
-}
-
-static void* HookRwRasterCreate(int width, int height, int depth, int flags)
-{
-    if(g_insideShadowCameraCreate && width >= 64 && height >= 64)
-    {
-        const int percent = GetShadowPixelScale();
-        const int scaledWidth = booster::ScaleShadowDimension(width, percent);
-        const int scaledHeight = booster::ScaleShadowDimension(height, percent);
-        if(scaledWidth != width || scaledHeight != height)
-        {
-            BoosterLog("Native shadow raster: %d%% (%dx%d -> %dx%d)",
-                       percent, width, height, scaledWidth, scaledHeight);
-        }
-        width = scaledWidth;
-        height = scaledHeight;
-    }
-
-    return g_originalRwRasterCreate
-        ? g_originalRwRasterCreate(width, height, depth, flags) : nullptr;
-}
-
-static void* HookShadowCameraCreate(void* shadowCamera, int resolutionPower)
-{
-    if(!g_originalShadowCameraCreate) return nullptr;
-
-    const bool wasCreatingShadowCamera = g_insideShadowCameraCreate;
-    g_insideShadowCameraCreate = true;
-    void* result = g_originalShadowCameraCreate(shadowCamera, resolutionPower);
-    g_insideShadowCameraCreate = wasCreatingShadowCamera;
-
-    BoosterLog("CShadowCamera::Create invoked (scale=%d%%, result=%s)",
-               GetShadowPixelScale(), result ? "OK" : "NULL");
-    return result;
-}
-
 static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
@@ -448,10 +399,6 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_shadowQuality ? g_shadowQuality->GetInt() : 2, 0, 2,
         kShadowQuality, OnGenericSettingChanged, g_shadowQuality);
 
-    sautils->AddSliderItem(g_boosterTab, "Shadow Pixel Scale",
-        g_shadowPixelScale ? g_shadowPixelScale->GetInt() : 100,
-        0, 100, OnShadowPixelScaleChanged, OnPercentDraw, nullptr);
-
     sautils->AddClickableItem(g_boosterTab, "Frame Pacing",
         g_framePacing ? g_framePacing->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_framePacing);
@@ -496,7 +443,6 @@ ON_MOD_LOAD()
     g_reflectionVehicle = cfg->Bind("ReflectionVehicle", 0, "General");
     g_reflectionDistance = cfg->Bind("ReflectionDistance", 0, "General");
     g_shadowMode = cfg->Bind("ShadowMode", 0, "General");
-    g_shadowPixelScale = cfg->Bind("ShadowPixelScale", 100, "General");
 
     NormalizeIntSetting(g_vsync, 0, 0, 1, "VSync");
     NormalizeIntSetting(g_lodDistance, 100, 50, 150, "LODDistance");
@@ -509,7 +455,6 @@ ON_MOD_LOAD()
     NormalizeIntSetting(g_reflectionVehicle, 0, 0, 2, "ReflectionVehicle");
     NormalizeIntSetting(g_reflectionDistance, 0, 0, 100, "ReflectionDistance");
     NormalizeIntSetting(g_shadowMode, 0, 0, 1, "ShadowMode");
-    NormalizeIntSetting(g_shadowPixelScale, 100, 0, 100, "ShadowPixelScale");
     cfg->Save();
 
     void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
@@ -532,20 +477,7 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
 
-        const uintptr_t rwRasterCreate = aml->GetSym(gtasaHandle, "_Z14RwRasterCreateiiii");
-        if(rwRasterCreate && aml->Hook((void*)rwRasterCreate,
-                (void*)HookRwRasterCreate, (void**)&g_originalRwRasterCreate))
-            BoosterLog("RwRasterCreate hook installed for scoped shadow raster sizing");
-        else
-            BoosterLog("RwRasterCreate hook unavailable; native Shadow Pixel Scale disabled");
-
-        const uintptr_t shadowCameraCreate = aml->GetSym(gtasaHandle, "_ZN13CShadowCamera6CreateEi");
-        if(g_originalRwRasterCreate && shadowCameraCreate &&
-           aml->Hook((void*)shadowCameraCreate, (void*)HookShadowCameraCreate,
-                     (void**)&g_originalShadowCameraCreate))
-            BoosterLog("CShadowCamera::Create hook installed; native shadow raster scaling active");
-        else
-            BoosterLog("Native Shadow Pixel Scale unavailable: required raster/camera hook missing");
+        BoosterLog("Shadow Pixel Scale disabled: direct RenderWare raster resizing caused startup crashes");
 
 #ifdef AML32
         const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;
