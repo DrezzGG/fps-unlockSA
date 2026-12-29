@@ -24,5 +24,14 @@ int main()
     assert(booster::ClampInt(INT_MAX, 20, 240) == 240);
     assert(booster::ClampInt(INT_MIN, 20, 240) == 20);
 
+    assert(booster::ScaleShadowResolution(1024, 100) == 1024);
+    assert(booster::ScaleShadowResolution(1024, 75) == 768);
+    assert(booster::ScaleShadowResolution(1024, 50) == 512);
+    assert(booster::ScaleShadowResolution(1024, 25) == 256);
+    assert(booster::ScaleShadowResolution(1024, 0) == 1);
+    assert(booster::ScaleShadowResolution(3, 25) == 1);
+    assert(booster::ScaleShadowResolution(1024, 150) == 1024);
+    assert(booster::ScaleShadowResolution(0, 50) == 0);
+
     return 0;
 }

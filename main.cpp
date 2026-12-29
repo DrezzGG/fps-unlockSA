@@ -35,6 +35,7 @@ static ConfigEntry* g_fastRenderThread = nullptr;
 static ConfigEntry* g_reflectionVehicle = nullptr;
 static ConfigEntry* g_reflectionDistance = nullptr;
 static ConfigEntry* g_shadowMode = nullptr;
+static ConfigEntry* g_shadowPixelScale = nullptr;
 
 static uintptr_t g_gtasa = 0;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
@@ -103,6 +104,10 @@ using CameraCreateFn = void* (*)(uintptr_t, uintptr_t, int);
 static RwCameraSetFarClipPlaneFn g_originalRwCameraSetFarClipPlane = nullptr;
 static CameraCreateFn g_originalCameraCreate = nullptr;
 static void* g_mainCamera = nullptr;
+
+// CShadowCamera::Create(int) receives the base shadow raster resolution.
+using ShadowCameraCreateFn = void* (*)(void*, int);
+static ShadowCameraCreateFn g_originalShadowCameraCreate = nullptr;
 
 static float GetDesiredFarClipPlane()
 {
@@ -292,6 +297,39 @@ static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
     ApplyNativeLodDistance(newValue);
 }
 
+
+static int GetShadowPixelScale()
+{
+    return g_shadowPixelScale ? ClampValue(g_shadowPixelScale->GetInt(), 0, 100) : 100;
+}
+
+static void* HookShadowCameraCreate(void* shadowCamera, int resolution)
+{
+    if(!g_originalShadowCameraCreate) return nullptr;
+
+    const int percent = GetShadowPixelScale();
+    const int scaledResolution = booster::ScaleShadowResolution(resolution, percent);
+    if(scaledResolution != resolution)
+    {
+        BoosterLog("Shadow Pixel Scale: %d%% (resolution %d -> %d)",
+                   percent, resolution, scaledResolution);
+    }
+    return g_originalShadowCameraCreate(shadowCamera, scaledResolution);
+}
+
+static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
+{
+    (void)oldValue;
+    (void)data;
+    newValue = ClampValue(newValue, 0, 100);
+    if(!g_shadowPixelScale) return;
+
+    g_shadowPixelScale->SetInt(newValue);
+    cfg->Save();
+    BoosterLog("Shadow Pixel Scale saved: %d%%; applies when a shadow camera is created",
+               newValue);
+}
+
 static void SaveEntry(ConfigEntry* entry, int value, const char* label)
 {
     if(!entry) return;
@@ -385,6 +423,10 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_shadowQuality ? g_shadowQuality->GetInt() : 2, 0, 2,
         kShadowQuality, OnGenericSettingChanged, g_shadowQuality);
 
+    sautils->AddSliderItem(g_boosterTab, "Shadow Pixel Scale",
+        g_shadowPixelScale ? g_shadowPixelScale->GetInt() : 100,
+        0, 100, OnShadowPixelScaleChanged, OnPercentDraw, nullptr);
+
     sautils->AddClickableItem(g_boosterTab, "Frame Pacing",
         g_framePacing ? g_framePacing->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_framePacing);
@@ -429,6 +471,7 @@ ON_MOD_LOAD()
     g_reflectionVehicle = cfg->Bind("ReflectionVehicle", 0, "General");
     g_reflectionDistance = cfg->Bind("ReflectionDistance", 0, "General");
     g_shadowMode = cfg->Bind("ShadowMode", 0, "General");
+    g_shadowPixelScale = cfg->Bind("ShadowPixelScale", 100, "General");
 
     NormalizeIntSetting(g_vsync, 0, 0, 1, "VSync");
     NormalizeIntSetting(g_lodDistance, 100, 50, 150, "LODDistance");
@@ -441,6 +484,7 @@ ON_MOD_LOAD()
     NormalizeIntSetting(g_reflectionVehicle, 0, 0, 2, "ReflectionVehicle");
     NormalizeIntSetting(g_reflectionDistance, 0, 0, 100, "ReflectionDistance");
     NormalizeIntSetting(g_shadowMode, 0, 0, 1, "ShadowMode");
+    NormalizeIntSetting(g_shadowPixelScale, 100, 0, 100, "ShadowPixelScale");
     cfg->Save();
 
     void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
@@ -462,6 +506,13 @@ ON_ALL_MODS_LOAD()
         g_nativeLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer15ms_lodDistScaleE");
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
+
+        const uintptr_t shadowCameraCreate = aml->GetSym(gtasaHandle, "_ZN13CShadowCamera6CreateEi");
+        if(shadowCameraCreate && aml->Hook((void*)shadowCameraCreate,
+                (void*)HookShadowCameraCreate, (void**)&g_originalShadowCameraCreate))
+            BoosterLog("CShadowCamera::Create hook installed; Shadow Pixel Scale active");
+        else
+            BoosterLog("CShadowCamera::Create hook unavailable; Shadow Pixel Scale cannot affect runtime");
 
 #ifdef AML32
         const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;
