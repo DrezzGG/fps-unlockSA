@@ -40,6 +40,38 @@ static uintptr_t g_gtasa = 0;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
 static char g_valueText[32] = {0};
 
+static ISAUtils* g_sautils = nullptr;
+
+// Minimal RenderWare font bindings resolved from libGTASA at runtime.
+// Keep the plugin independent from a vendored game SDK.
+struct BoosterRGBA
+{
+    uint8_t r, g, b, a;
+};
+
+using FontSetStyleFn = void (*)(uint8_t);
+using FontSetScaleFn = void (*)(float);
+using FontSetColorFn = void (*)(const BoosterRGBA&);
+using FontSetOrientationFn = void (*)(uint8_t);
+using FontSetProportionalFn = void (*)(uint8_t);
+using FontSetBackgroundFn = void (*)(uint8_t, uint8_t);
+using FontSetWrapXFn = void (*)(float);
+using FontSetEdgeFn = void (*)(int8_t);
+using FontPrintStringFn = void (*)(float, float, uint16_t*);
+using FontRenderBufferFn = void (*)();
+
+static FontSetStyleFn g_fontSetStyle = nullptr;
+static FontSetScaleFn g_fontSetScale = nullptr;
+static FontSetColorFn g_fontSetColor = nullptr;
+static FontSetOrientationFn g_fontSetOrientation = nullptr;
+static FontSetProportionalFn g_fontSetProportional = nullptr;
+static FontSetBackgroundFn g_fontSetBackground = nullptr;
+static FontSetWrapXFn g_fontSetWrapX = nullptr;
+static FontSetEdgeFn g_fontSetEdge = nullptr;
+static FontPrintStringFn g_fontPrintString = nullptr;
+static FontRenderBufferFn g_fontRenderBuffer = nullptr;
+static bool g_fpsFontReady = false;
+
 static const char* kOnOff[] = {"Off", "On"};
 static const char* kPostFx[] = {"Off", "Low", "Medium", "High"};
 static const char* kShadowQuality[] = {"Off", "Low", "High"};
@@ -169,6 +201,69 @@ static void OnGenericSettingChanged(int oldValue, int newValue, void* data)
     ConfigEntry* entry = (ConfigEntry*)data;
     if(!entry) return;
     SaveEntry(entry, newValue, "Drezz Booster option");
+}
+
+// Resolve the GTA mobile font API once; never look up symbols in the render loop.
+static void ResolveFPSCounterFont()
+{
+    if(!g_gtasa || !aml)
+    {
+        logger->Error("FPS Counter font unavailable: libGTASA or AML interface missing");
+        return;
+    }
+
+    g_fontSetStyle = (FontSetStyleFn)aml->GetSym(g_gtasa, "_ZN5CFont12SetFontStyleEh");
+    g_fontSetScale = (FontSetScaleFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetScaleEf");
+    g_fontSetColor = (FontSetColorFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetColorE5CRGBA");
+    g_fontSetOrientation = (FontSetOrientationFn)aml->GetSym(g_gtasa, "_ZN5CFont14SetOrientationEh");
+    g_fontSetProportional = (FontSetProportionalFn)aml->GetSym(g_gtasa, "_ZN5CFont15SetProportionalEh");
+    g_fontSetBackground = (FontSetBackgroundFn)aml->GetSym(g_gtasa, "_ZN5CFont13SetBackgroundEhh");
+    g_fontSetWrapX = (FontSetWrapXFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetWrapxEf");
+    g_fontSetEdge = (FontSetEdgeFn)aml->GetSym(g_gtasa, "_ZN5CFont7SetEdgeEa");
+    g_fontPrintString = (FontPrintStringFn)aml->GetSym(g_gtasa, "_ZN5CFont11PrintStringEffPt");
+    g_fontRenderBuffer = (FontRenderBufferFn)aml->GetSym(g_gtasa, "_ZN5CFont16RenderFontBufferEv");
+
+    g_fpsFontReady = g_fontSetStyle && g_fontSetScale && g_fontSetColor &&
+        g_fontSetOrientation && g_fontSetProportional && g_fontSetBackground &&
+        g_fontSetWrapX && g_fontSetEdge && g_fontPrintString && g_fontRenderBuffer;
+
+    if(g_fpsFontReady)
+        logger->Info("FPS Counter font symbols resolved");
+    else
+        logger->Error("FPS Counter unavailable: one or more CFont symbols were not found");
+}
+
+// Called after the game's effects render. Draw before HUD so the counter stays
+// behind native HUD elements instead of covering important game indicators.
+static void DrawFPSCounter(void* data)
+{
+    if(!g_fpsCounter || g_fpsCounter->GetInt() == 0 ||
+       !g_sautils || !g_fpsFontReady)
+        return;
+
+    const float fps = g_sautils->GetCurrentFPS();
+    if(!(fps >= 0.0f && fps <= 999.9f))
+        return;
+
+    char label[24];
+    snprintf(label, sizeof(label), "FPS: %.1f", fps);
+
+    uint16_t text[24] = {0};
+    size_t i = 0;
+    for(; i < sizeof(text) / sizeof(text[0]) - 1 && label[i] != '\\0'; ++i)
+        text[i] = (uint8_t)label[i];
+
+    const BoosterRGBA white = {255, 255, 255, 255};
+    g_fontSetStyle(1);              // FO_FONT_STYLE_STANDARD
+    g_fontSetScale(0.65f);
+    g_fontSetColor(white);
+    g_fontSetOrientation(1);        // ALIGN_LEFT
+    g_fontSetProportional(1);
+    g_fontSetBackground(0, 0);
+    g_fontSetWrapX(640.0f);
+    g_fontSetEdge(1);
+    g_fontPrintString(10.0f, 10.0f, text);
+    g_fontRenderBuffer();
 }
 
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
@@ -305,6 +400,11 @@ ON_ALL_MODS_LOAD()
         logger->Error("SAUtils interface not found; Drezz Booster tab unavailable");
         return;
     }
+
+    g_sautils = sautils;
+    ResolveFPSCounterFont();
+    sautils->AddOnRenderListener(ROfType_Effects, DrawFPSCounter);
+    logger->Info("FPS Counter render callback registered");
 
     RegisterBoosterSettings(sautils);
 }
