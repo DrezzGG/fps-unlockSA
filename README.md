@@ -8,7 +8,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. It does not p
 
 | Setting | Options | Current implementation |
 |---|---|---|
-| Framerate | 20–119 FPS; 120 = Unlimited | Native frame-limit patch + EGL VSync disabled |
+| Framerate | 20–119 FPS; Unlimited (stored as text; native value 0) | Native frame-limit patch + EGL VSync disabled |
 | LOD Scale | 0–250% | UI/config implemented; game patch pending |
 | Fix Physics High FPS | Off / On | UI/config implemented; game patch pending |
 | PostFx | Off / Low / Medium / High | UI/config implemented; game patch pending |
@@ -49,15 +49,15 @@ Install only the binary matching the game's ABI.
 
 ## Configuration
 
-Configuration filename: net.drezz.VSyincLimiter.ini
+Configuration filename: `net.drezz.Booster.ini`
 
 ~~~ini
 ; Drezz Booster configuration
 ; Author: Drezz
 
 [General]
-; 20-119 = FPS cap; 120 = Unlimited
-Framerate=120
+; 20-119 = FPS cap; unlimited = native Unlimited (0)
+Framerate=unlimited
 
 ; Placeholder settings are saved even before their engine patches are ready.
 LODScale=100
