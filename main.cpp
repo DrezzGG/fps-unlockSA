@@ -214,15 +214,15 @@ static void ResolveFPSCounterFont()
     }
 
     g_fontSetStyle = (FontSetStyleFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont12SetFontStyleEh");
-    g_fontSetScale = (FontSetScaleFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetScaleEf");
-    g_fontSetColor = (FontSetColorFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetColorE5CRGBA");
-    g_fontSetOrientation = (FontSetOrientationFn)aml->GetSym(g_gtasa, "_ZN5CFont14SetOrientationEh");
-    g_fontSetProportional = (FontSetProportionalFn)aml->GetSym(g_gtasa, "_ZN5CFont15SetProportionalEh");
-    g_fontSetBackground = (FontSetBackgroundFn)aml->GetSym(g_gtasa, "_ZN5CFont13SetBackgroundEhh");
-    g_fontSetWrapX = (FontSetWrapXFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetWrapxEf");
-    g_fontSetEdge = (FontSetEdgeFn)aml->GetSym(g_gtasa, "_ZN5CFont7SetEdgeEa");
-    g_fontPrintString = (FontPrintStringFn)aml->GetSym(g_gtasa, "_ZN5CFont11PrintStringEffPt");
-    g_fontRenderBuffer = (FontRenderBufferFn)aml->GetSym(g_gtasa, "_ZN5CFont16RenderFontBufferEv");
+    g_fontSetScale = (FontSetScaleFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont8SetScaleEf");
+    g_fontSetColor = (FontSetColorFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont8SetColorE5CRGBA");
+    g_fontSetOrientation = (FontSetOrientationFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont14SetOrientationEh");
+    g_fontSetProportional = (FontSetProportionalFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont15SetProportionalEh");
+    g_fontSetBackground = (FontSetBackgroundFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont13SetBackgroundEhh");
+    g_fontSetWrapX = (FontSetWrapXFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont8SetWrapxEf");
+    g_fontSetEdge = (FontSetEdgeFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont7SetEdgeEa");
+    g_fontPrintString = (FontPrintStringFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont11PrintStringEffPt");
+    g_fontRenderBuffer = (FontRenderBufferFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont16RenderFontBufferEv");
 
     g_fpsFontReady = g_fontSetStyle && g_fontSetScale && g_fontSetColor &&
         g_fontSetOrientation && g_fontSetProportional && g_fontSetBackground &&
