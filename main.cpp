@@ -48,6 +48,36 @@ static float* g_nativeLowLodDistScale = nullptr;
 static float* g_nativeFarClipPlane = nullptr;
 static float* g_nativeDrawLodDistance = nullptr;
 
+using RwCameraSetFarClipPlaneFn = void* (*)(void*, float);
+using CameraCreateFn = void* (*)(uintptr_t, uintptr_t, int);
+static RwCameraSetFarClipPlaneFn g_originalRwCameraSetFarClipPlane = nullptr;
+static CameraCreateFn g_originalCameraCreate = nullptr;
+static void* g_mainCamera = nullptr;
+
+static float GetDesiredFarClipPlane()
+{
+    int percent = g_drawDistance ? ClampValue(g_drawDistance->GetInt(), 0, 250) : 100;
+    float distance = 30000.0f * ((float)percent / 100.0f);
+    return distance < 1000.0f ? 1000.0f : distance;
+}
+
+static void* HookRwCameraSetFarClipPlane(void* camera, float farClip)
+{
+    if(camera && camera == g_mainCamera)
+        farClip = GetDesiredFarClipPlane();
+    return g_originalRwCameraSetFarClipPlane
+        ? g_originalRwCameraSetFarClipPlane(camera, farClip) : nullptr;
+}
+
+static void* HookCameraCreate(uintptr_t a1, uintptr_t a2, int a3)
+{
+    if(!g_originalCameraCreate) return nullptr;
+    g_mainCamera = g_originalCameraCreate(a1, a2, a3);
+    if(g_mainCamera && g_originalRwCameraSetFarClipPlane)
+        g_originalRwCameraSetFarClipPlane(g_mainCamera, GetDesiredFarClipPlane());
+    return g_mainCamera;
+}
+
 static const char* kOnOff[] = {"Off", "On"};
 static const char* kPostFx[] = {"Off", "Low", "Medium", "High"};
 static const char* kShadowQuality[] = {"Off", "Low", "High"};
@@ -154,11 +184,11 @@ static bool ApplyDrawDistance(int percent)
     }
     if(g_nativeFarClipPlane)
     {
-        float distance = 30000.0f * scale;
-        if(distance < 1000.0f) distance = 1000.0f;
-        *g_nativeFarClipPlane = distance;
+        *g_nativeFarClipPlane = GetDesiredFarClipPlane();
         applied = true;
     }
+    if(g_mainCamera && g_originalRwCameraSetFarClipPlane)
+        g_originalRwCameraSetFarClipPlane(g_mainCamera, GetDesiredFarClipPlane());
     if(g_nativeDrawLodDistance)
     {
         float distance = 30000.0f * scale;
@@ -386,6 +416,30 @@ ON_ALL_MODS_LOAD()
         g_nativeLowLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer18ms_lowLodDistScaleE");
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
+
+#ifdef AML32
+        const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;
+        const uintptr_t cameraCreatePlt = g_gtasa + 0x675174;
+        if(aml->HookPLT((void*)rwFarClipPlt, (void*)HookRwCameraSetFarClipPlane,
+                        (void**)&g_originalRwCameraSetFarClipPlane))
+            logger->Info("RwCameraSetFarClipPlane hook installed (ARM32)");
+        else logger->Error("RwCameraSetFarClipPlane hook failed (ARM32)");
+        if(aml->HookPLT((void*)cameraCreatePlt, (void*)HookCameraCreate,
+                        (void**)&g_originalCameraCreate))
+            logger->Info("CameraCreate hook installed (ARM32)");
+        else logger->Error("CameraCreate hook failed (ARM32)");
+#else
+        const uintptr_t rwFarClip = aml->GetSym(gtasaHandle, "_Z23RwCameraSetFarClipPlaneP8RwCameraf");
+        const uintptr_t cameraCreate = aml->GetSym(gtasaHandle, "_Z12CameraCreateiii");
+        if(rwFarClip && aml->Hook((void*)rwFarClip, (void*)HookRwCameraSetFarClipPlane,
+                                  (void**)&g_originalRwCameraSetFarClipPlane))
+            logger->Info("RwCameraSetFarClipPlane hook installed (ARM64)");
+        else logger->Error("RwCameraSetFarClipPlane hook failed (ARM64)");
+        if(cameraCreate && aml->Hook((void*)cameraCreate, (void*)HookCameraCreate,
+                                     (void**)&g_originalCameraCreate))
+            logger->Info("CameraCreate hook installed (ARM64)");
+        else logger->Error("CameraCreate hook failed (ARM64)");
+#endif
     }
 
     logger->Info("Renderer symbols: lod=%s lowLod=%s farClip=%s drawLod=%s",
