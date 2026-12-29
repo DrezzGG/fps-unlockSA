@@ -1,0 +1,33 @@
+#ifndef DREZZ_BOOSTER_CONFIG_VALIDATION_H
+#define DREZZ_BOOSTER_CONFIG_VALIDATION_H
+
+#include <errno.h>
+#include <limits.h>
+#include <stdlib.h>
+
+namespace booster
+{
+inline bool ParseIntStrict(const char* text, int& value)
+{
+    if(!text || !text[0]) return false;
+
+    errno = 0;
+    char* end = 0;
+    const long parsed = strtol(text, &end, 10);
+    if(errno == ERANGE || end == text || *end != '\\0' ||
+       parsed < INT_MIN || parsed > INT_MAX)
+        return false;
+
+    value = static_cast<int>(parsed);
+    return true;
+}
+
+inline int ClampInt(int value, int minimum, int maximum)
+{
+    if(value < minimum) return minimum;
+    if(value > maximum) return maximum;
+    return value;
+}
+}
+
+#endif
