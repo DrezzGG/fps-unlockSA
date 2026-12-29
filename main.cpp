@@ -8,10 +8,12 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "isautils.h"
 
-MYMODCFGNAME(net.drezz.vsyinclimiter, DrezzBooster, 1.2, Drezz, net.drezz.VSyincLimiter)
+MYMODCFGNAME(net.drezz.booster, DrezzBooster, 1.2, Drezz, net.drezz.Booster)
 NEEDGAME(com.rockstargames.gtasa)
 
 BEGIN_DEPLIST()
@@ -46,6 +48,35 @@ static int ClampValue(int value, int minValue, int maxValue)
 static int ClampFramerate(int value)
 {
     return ClampValue(value, 20, 120);
+}
+
+static int ReadFramerateSetting()
+{
+    if(!g_framerate) return 120;
+    const char* value = g_framerate->GetString();
+    if(!value || !value[0] || strcmp(value, "unlimited") == 0 ||
+       strcmp(value, "Unlimited") == 0)
+        return 120;
+
+    char* end = nullptr;
+    long parsed = strtol(value, &end, 10);
+    if(end == value || *end != '\\0') return 120;
+    return ClampFramerate((int)parsed);
+}
+
+static void StoreFramerateSetting(int value)
+{
+    if(!g_framerate) return;
+    value = ClampFramerate(value);
+    if(value == 120)
+    {
+        g_framerate->SetString("unlimited");
+        return;
+    }
+
+    char text[16];
+    snprintf(text, sizeof(text), "%d", value);
+    g_framerate->SetString(text);
 }
 
 static bool ApplyNativeFramerate(int value)
@@ -92,7 +123,7 @@ static void OnFramerateChanged(int oldValue, int newValue, void* data)
 {
     newValue = ClampFramerate(newValue);
     if(!g_framerate) return;
-    g_framerate->SetInt(newValue);
+    StoreFramerateSetting(newValue);
     if(ApplyNativeFramerate(newValue))
     {
         cfg->Save();
@@ -144,7 +175,7 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
     g_boosterTab = sautils->AddSettingsTab("Drezz Booster", "menu_display");
 
     sautils->AddSliderItem(g_boosterTab, "Framerate",
-        g_framerate ? ClampFramerate(g_framerate->GetInt()) : 120,
+        ReadFramerateSetting(),
         20, 120, OnFramerateChanged, OnFramerateDraw, nullptr);
 
     sautils->AddSliderItem(g_boosterTab, "LOD Scale",
@@ -183,7 +214,7 @@ ON_MOD_LOAD()
 {
     logger->SetTag("DrezzBooster");
 
-    g_framerate = cfg->Bind("Framerate", 120, "General");
+    g_framerate = cfg->Bind("Framerate", "unlimited", "General");
     g_lodScale = cfg->Bind("LODScale", 100, "General");
     g_fixPhysics = cfg->Bind("FixPhysicsHighFPS", 0, "General");
     g_postFx = cfg->Bind("PostFx", 2, "General");
@@ -192,7 +223,6 @@ ON_MOD_LOAD()
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
     g_fpsCounter = cfg->Bind("FPSCounter", 0, "General");
 
-    if(g_framerate) g_framerate->Clamp(20, 120);
     if(g_lodScale) g_lodScale->Clamp(0, 250);
     if(g_fixPhysics) g_fixPhysics->Clamp(0, 1);
     if(g_postFx) g_postFx->Clamp(0, 3);
@@ -213,7 +243,7 @@ ON_ALL_MODS_LOAD()
     g_gtasa = aml->GetLib("libGTASA.so");
     if(!g_gtasa) logger->Error("libGTASA.so not found; native Framerate patch unavailable");
 
-    ApplyNativeFramerate(g_framerate ? g_framerate->GetInt() : 120);
+    ApplyNativeFramerate(ReadFramerateSetting());
 
     ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");
     if(!sautils)
