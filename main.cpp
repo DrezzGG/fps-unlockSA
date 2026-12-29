@@ -30,6 +30,10 @@ static ConfigEntry* g_drawDistance = nullptr;
 static ConfigEntry* g_shadowQuality = nullptr;
 static ConfigEntry* g_framePacing = nullptr;
 static ConfigEntry* g_fpsCounter = nullptr;
+static ConfigEntry* g_fastRenderThread = nullptr;
+static ConfigEntry* g_reflectionVehicle = nullptr;
+static ConfigEntry* g_reflectionDistance = nullptr;
+static ConfigEntry* g_shadowMode = nullptr;
 
 static uintptr_t g_gtasa = 0;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
@@ -38,6 +42,8 @@ static char g_valueText[32] = {0};
 static const char* kOnOff[] = {"Off", "On"};
 static const char* kPostFx[] = {"Off", "Low", "Medium", "High"};
 static const char* kShadowQuality[] = {"Off", "Low", "High"};
+static const char* kReflectionVehicle[] = {"Default", "Off (All Vehicle)", "Player Only"};
+static const char* kShadowMode[] = {"Default", "Player Only"};
 
 static int ClampValue(int value, int minValue, int maxValue)
 {
@@ -203,6 +209,22 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_fpsCounter ? g_fpsCounter->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_fpsCounter);
 
+    sautils->AddClickableItem(g_boosterTab, "Fast Render Thread",
+        g_fastRenderThread ? g_fastRenderThread->GetInt() : 0, 0, 1,
+        kOnOff, OnGenericSettingChanged, g_fastRenderThread);
+
+    sautils->AddClickableItem(g_boosterTab, "Reflection Vehicle",
+        g_reflectionVehicle ? g_reflectionVehicle->GetInt() : 0, 0, 2,
+        kReflectionVehicle, OnGenericSettingChanged, g_reflectionVehicle);
+
+    sautils->AddSliderItem(g_boosterTab, "Reflection Distance",
+        g_reflectionDistance ? g_reflectionDistance->GetInt() : 0,
+        0, 100, OnGenericSettingChanged, OnPercentDraw, g_reflectionDistance);
+
+    sautils->AddClickableItem(g_boosterTab, "Shadow",
+        g_shadowMode ? g_shadowMode->GetInt() : 0, 0, 1,
+        kShadowMode, OnGenericSettingChanged, g_shadowMode);
+
 
     logger->Info("Drezz Booster tab registered with all planned settings");
 }
@@ -222,6 +244,10 @@ ON_MOD_LOAD()
     g_shadowQuality = cfg->Bind("ShadowQuality", 2, "General");
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
     g_fpsCounter = cfg->Bind("FPSCounter", 0, "General");
+    g_fastRenderThread = cfg->Bind("FastRenderThread", 0, "General");
+    g_reflectionVehicle = cfg->Bind("ReflectionVehicle", 0, "General");
+    g_reflectionDistance = cfg->Bind("ReflectionDistance", 0, "General");
+    g_shadowMode = cfg->Bind("ShadowMode", 0, "General");
 
     if(g_vsync) g_vsync->Clamp(0, 1);
     if(g_lodScale) g_lodScale->Clamp(0, 250);
@@ -231,6 +257,10 @@ ON_MOD_LOAD()
     if(g_shadowQuality) g_shadowQuality->Clamp(0, 2);
     if(g_framePacing) g_framePacing->Clamp(0, 1);
     if(g_fpsCounter) g_fpsCounter->Clamp(0, 1);
+    if(g_fastRenderThread) g_fastRenderThread->Clamp(0, 1);
+    if(g_reflectionVehicle) g_reflectionVehicle->Clamp(0, 2);
+    if(g_reflectionDistance) g_reflectionDistance->Clamp(0, 100);
+    if(g_shadowMode) g_shadowMode->Clamp(0, 1);
     cfg->Save();
 
     void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
