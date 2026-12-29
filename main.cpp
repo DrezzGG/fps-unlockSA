@@ -61,7 +61,7 @@ static void OpenBoosterLog()
     g_boosterLogFile = fopen("drezz-booster.log", "w");
     if(g_boosterLogFile)
     {
-        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\\n");
+        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\n");
         fflush(g_boosterLogFile);
     }
     else if(logger)
