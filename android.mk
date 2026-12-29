@@ -4,9 +4,9 @@ include $(CLEAR_VARS)
 LOCAL_CPP_EXTENSION := .cpp .cc
 
 ifeq ($(TARGET_ARCH_ABI), armeabi-v7a)
-    LOCAL_MODULE := VSyinc32
+    LOCAL_MODULE := DrezzBooster32
 else
-    LOCAL_MODULE := VSyinc64
+    LOCAL_MODULE := DrezzBooster64
 endif
 
 LOCAL_SRC_FILES := main.cpp \
