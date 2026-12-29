@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "isautils.h"
+#include "config_validation.h"
 
 MYMODCFGNAME(net.drezz.booster, DrezzBooster, 1.2, Drezz, net.drezz.Booster)
 NEEDGAME(com.rockstargames.gtasa)
@@ -63,10 +64,9 @@ static int ReadFramerateSetting()
     const char* value = g_framerate->GetString();
     if(!value || !value[0]) return 120;
 
-    char* end = nullptr;
-    long parsed = strtol(value, &end, 10);
-    if(end == value || *end != '\0') return 120;
-    return ClampFramerate((int)parsed);
+    int parsed = 0;
+    if(!booster::ParseIntStrict(value, parsed)) return 120;
+    return ClampFramerate(parsed);
 }
 
 static void StoreFramerateSetting(int value)
@@ -76,6 +76,29 @@ static void StoreFramerateSetting(int value)
     char text[16];
     snprintf(text, sizeof(text), "%d", value);
     g_framerate->SetString(text);
+}
+
+// ConfigEntry::Clamp() updates its cached numeric fields but does not write
+// the normalized value back through ConfigEntry::SetString(). Normalize the
+// serialized value explicitly so invalid settings stay fixed after restart.
+static void NormalizeIntSetting(ConfigEntry* entry, int defaultValue,
+                                int minValue, int maxValue, const char* name)
+{
+    if(!entry) return;
+
+    int value = defaultValue;
+    if(!booster::ParseIntStrict(entry->GetString(), value))
+        value = defaultValue;
+
+    value = booster::ClampInt(value, minValue, maxValue);
+
+    char normalized[16];
+    snprintf(normalized, sizeof(normalized), "%d", value);
+    if(strcmp(entry->GetString(), normalized) != 0)
+    {
+        entry->SetString(normalized);
+        logger->Info("Normalized config %s=%s", name, normalized);
+    }
 }
 
 static bool ApplyNativeFramerate(int value)
@@ -249,18 +272,18 @@ ON_MOD_LOAD()
     g_reflectionDistance = cfg->Bind("ReflectionDistance", 0, "General");
     g_shadowMode = cfg->Bind("ShadowMode", 0, "General");
 
-    if(g_vsync) g_vsync->Clamp(0, 1);
-    if(g_lodScale) g_lodScale->Clamp(0, 250);
-    if(g_fixPhysics) g_fixPhysics->Clamp(0, 1);
-    if(g_postFx) g_postFx->Clamp(0, 3);
-    if(g_drawDistance) g_drawDistance->Clamp(0, 250);
-    if(g_shadowQuality) g_shadowQuality->Clamp(0, 2);
-    if(g_framePacing) g_framePacing->Clamp(0, 1);
-    if(g_fpsCounter) g_fpsCounter->Clamp(0, 1);
-    if(g_fastRenderThread) g_fastRenderThread->Clamp(0, 1);
-    if(g_reflectionVehicle) g_reflectionVehicle->Clamp(0, 2);
-    if(g_reflectionDistance) g_reflectionDistance->Clamp(0, 100);
-    if(g_shadowMode) g_shadowMode->Clamp(0, 1);
+    NormalizeIntSetting(g_vsync, 0, 0, 1, "VSync");
+    NormalizeIntSetting(g_lodScale, 100, 0, 250, "LODScale");
+    NormalizeIntSetting(g_fixPhysics, 0, 0, 1, "FixPhysicsHighFPS");
+    NormalizeIntSetting(g_postFx, 2, 0, 3, "PostFx");
+    NormalizeIntSetting(g_drawDistance, 100, 0, 250, "DrawDistance");
+    NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
+    NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
+    NormalizeIntSetting(g_fpsCounter, 0, 0, 1, "FPSCounter");
+    NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
+    NormalizeIntSetting(g_reflectionVehicle, 0, 0, 2, "ReflectionVehicle");
+    NormalizeIntSetting(g_reflectionDistance, 0, 0, 100, "ReflectionDistance");
+    NormalizeIntSetting(g_shadowMode, 0, 0, 1, "ShadowMode");
     cfg->Save();
 
     void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
