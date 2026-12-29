@@ -10,7 +10,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 |---|---|---|
 | Framerate | 20–240 FPS | Implemented: applies the native frame-limit patch |
 | VSync | Off / On | Implemented: applies the selected mode through `eglSwapInterval` |
-| LOD Texture Distance | 0–100% | Setting UI and config storage added; native texture mip-distance behavior is not implemented yet |
+| LOD Distance | 50–150% | UI/config plus native RenderWare mipmap diagnostics; numeric distance control still under investigation |
 | Fix Physics High FPS | Off / On | Setting UI and config storage only; game-side fix pending |
 | PostFx | Off / Low / Medium / High | Setting UI and config storage only; engine-side patch pending |
 | Draw Distance | 0–500% | Implemented: updates native renderer LOD/far-clip distance globals; device validation pending |
@@ -18,10 +18,10 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 | Frame Pacing | Off / On | Setting UI and config storage only; frame-pacing implementation pending |
 | Fast Render Thread | Off / On | Setting UI and config storage only; thread behavior pending |
 | Reflection Vehicle | Default / Off (All Vehicle) / Player Only | Setting UI and config storage only; reflection patch pending |
-| Reflection Distance | 0–100% | Setting UI and config storage only; reflection patch pending |
+| Reflection Distance | 50–150% | Setting UI and config storage only; reflection patch pending |
 | Shadow | Default / Player Only | Setting UI and config storage only; shadow patch pending |
 
-**Framerate**, **VSync**, and **Draw Distance** have runtime code. Draw Distance resolves native renderer globals by symbol name; its behavior still needs in-game validation. **LOD Texture Distance** currently has a settings control and persistent config value only; it does not yet alter native texture mip selection. The other settings are saved and restored, but do not yet change the game's rendering or physics behavior.
+**Framerate**, **VSync**, and **Draw Distance** have runtime code. Draw Distance resolves native renderer globals by symbol name; its behavior still needs in-game validation. **LOD Distance** logs whether RenderWare mipmap APIs are exported and their current ON/OFF state; this is diagnostic only and does not yet alter native texture mip selection. The other settings are saved and restored, but do not yet change the game's rendering or physics behavior.
 
 ### Framerate and VSync
 
@@ -68,8 +68,8 @@ Framerate=120
 ; VSync: 0 = Off, 1 = On
 VSync=0
 
-; LOD Texture Distance: 0-100 (%)
-LODTextureDistance=100
+; LOD Distance: 50-150 (%)
+LODDistance=100
 
 ; Fix Physics High FPS: 0 = Off, 1 = On
 FixPhysicsHighFPS=0
@@ -78,7 +78,7 @@ FixPhysicsHighFPS=0
 PostFx=2
 
 ; Draw Distance: 0-500 (%)
-DrawDistance=100
+DrawDistance=0
 
 ; Shadow Quality: 0 = Off, 1 = Low, 2 = High
 ShadowQuality=2
@@ -92,7 +92,7 @@ FastRenderThread=0
 ; Reflection Vehicle: 0 = Default, 1 = Off (All Vehicle), 2 = Player Only
 ReflectionVehicle=0
 
-; Reflection Distance: 0-100 (%)
+; Reflection Distance: 50-150 (%)
 ReflectionDistance=0
 
 ; Shadow: 0 = Default, 1 = Player Only
@@ -105,7 +105,7 @@ On startup, numeric settings are strictly parsed and normalized to their support
 
 - The Framerate patch targets GTA SA 2.00 ARM32 and 2.10 ARM64.
 - Draw Distance (0–500%) updates `CRenderer::ms_lodDistScale`, `CRenderer::ms_fFarClipPlane`, and `CDraw::ms_fLODDistance` when those symbols are available. Its minimum value keeps a small non-zero far clip to avoid an invalid camera range.
-- LOD Texture Distance (0–100%) is a separate setting intended to control texture mip/detail distance. It currently stores the selected value only; native texture mip selection has not been hooked yet. It is not the previous big-building LOD transition control.
+- LOD Distance (50–150%) is the texture mip/detail-distance control being diagnosed. The current diagnostic checks RenderWare mipmap getter/setter exports and logs the active global mipmap states; a numeric native distance control is not yet confirmed.
 - Diagnostic output is written as `drezz-booster.log` in the game's current working directory (no hard-coded Android storage path).
 - SAUtils 1.4 does not expose a public API to remove the game's built-in Display → Draw Distance row. Hiding that native row requires a separate GTA menu hook and is not included yet.
 - The SAUtils tab uses the built-in GTA SA `menu_display` texture for its icon, rather than the generic `menu_mainsettings` gear icon.
