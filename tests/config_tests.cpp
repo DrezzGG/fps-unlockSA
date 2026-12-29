@@ -24,17 +24,18 @@ int main()
     assert(booster::ClampInt(INT_MAX, 20, 240) == 240);
     assert(booster::ClampInt(INT_MIN, 20, 240) == 20);
 
-    // CShadowCamera::Create receives a power-of-two exponent, not pixels.
-    // 9 means 512x512, 8 means 256x256, and 4 means 16x16.
-    assert(booster::ScaleShadowResolutionPower(9, 100) == 9);
-    assert(booster::ScaleShadowResolutionPower(9, 75) == 9);
-    assert(booster::ScaleShadowResolutionPower(9, 50) == 8);
-    assert(booster::ScaleShadowResolutionPower(9, 25) == 7);
-    assert(booster::ScaleShadowResolutionPower(9, 0) == 0);
-    assert(booster::ScaleShadowResolutionPower(4, 50) == 3);
-    assert(booster::ScaleShadowResolutionPower(4, 10) == 1);
-    assert(booster::ScaleShadowResolutionPower(0, 50) == 0);
-    assert(booster::ScaleShadowResolutionPower(31, 50) == 31);
+    // The native shadow camera projection stays fixed; only its raster
+    // dimensions are scaled by the requested pixel-quality percentage.
+    assert(booster::ScaleShadowDimension(512, 100) == 512);
+    assert(booster::ScaleShadowDimension(512, 75) == 384);
+    assert(booster::ScaleShadowDimension(512, 50) == 256);
+    assert(booster::ScaleShadowDimension(512, 25) == 128);
+    assert(booster::ScaleShadowDimension(512, 10) == 51);
+    assert(booster::ScaleShadowDimension(512, 0) == 1);
+    assert(booster::ScaleShadowDimension(3, 25) == 1);
+    assert(booster::ScaleShadowDimension(512, 150) == 512);
+    assert(booster::ScaleShadowDimension(0, 50) == 0);
+    assert(booster::ScaleShadowDimension(-1, 50) == -1);
 
     return 0;
 }

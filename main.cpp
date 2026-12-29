@@ -105,9 +105,14 @@ static RwCameraSetFarClipPlaneFn g_originalRwCameraSetFarClipPlane = nullptr;
 static CameraCreateFn g_originalCameraCreate = nullptr;
 static void* g_mainCamera = nullptr;
 
-// CShadowCamera::Create(int) receives the base shadow raster resolution.
+// CShadowCamera::Create(int) allocates its shadow texture through
+// RwRasterCreate. Intercept only that scoped allocation so unrelated textures
+// retain their original dimensions.
 using ShadowCameraCreateFn = void* (*)(void*, int);
+using RwRasterCreateFn = void* (*)(int, int, int, int);
 static ShadowCameraCreateFn g_originalShadowCameraCreate = nullptr;
+static RwRasterCreateFn g_originalRwRasterCreate = nullptr;
+static bool g_insideShadowCameraCreate = false;
 
 static float GetDesiredFarClipPlane()
 {
@@ -303,21 +308,38 @@ static int GetShadowPixelScale()
     return g_shadowPixelScale ? ClampValue(g_shadowPixelScale->GetInt(), 0, 100) : 100;
 }
 
+static void* HookRwRasterCreate(int width, int height, int depth, int flags)
+{
+    if(g_insideShadowCameraCreate)
+    {
+        const int percent = GetShadowPixelScale();
+        const int scaledWidth = booster::ScaleShadowDimension(width, percent);
+        const int scaledHeight = booster::ScaleShadowDimension(height, percent);
+        if(scaledWidth != width || scaledHeight != height)
+        {
+            BoosterLog("Native shadow raster: %d%% (%dx%d -> %dx%d)",
+                       percent, width, height, scaledWidth, scaledHeight);
+        }
+        width = scaledWidth;
+        height = scaledHeight;
+    }
+
+    return g_originalRwRasterCreate
+        ? g_originalRwRasterCreate(width, height, depth, flags) : nullptr;
+}
+
 static void* HookShadowCameraCreate(void* shadowCamera, int resolutionPower)
 {
     if(!g_originalShadowCameraCreate) return nullptr;
 
-    const int percent = GetShadowPixelScale();
-    const int scaledPower = booster::ScaleShadowResolutionPower(resolutionPower, percent);
-    const int nativePixels = resolutionPower >= 0 && resolutionPower <= 30
-        ? (1 << resolutionPower) : 0;
-    const int scaledPixels = scaledPower >= 0 && scaledPower <= 30
-        ? (1 << scaledPower) : 0;
+    const bool wasCreatingShadowCamera = g_insideShadowCameraCreate;
+    g_insideShadowCameraCreate = true;
+    void* result = g_originalShadowCameraCreate(shadowCamera, resolutionPower);
+    g_insideShadowCameraCreate = wasCreatingShadowCamera;
 
-    BoosterLog("CShadowCamera::Create called: %d%%, power %d -> %d, raster %dx%d -> %dx%d",
-               percent, resolutionPower, scaledPower,
-               nativePixels, nativePixels, scaledPixels, scaledPixels);
-    return g_originalShadowCameraCreate(shadowCamera, scaledPower);
+    BoosterLog("CShadowCamera::Create invoked (scale=%d%%, result=%s)",
+               GetShadowPixelScale(), result ? "OK" : "NULL");
+    return result;
 }
 
 static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
@@ -329,7 +351,7 @@ static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
 
     g_shadowPixelScale->SetInt(newValue);
     cfg->Save();
-    BoosterLog("Shadow Pixel Scale saved: %d%%; restart GTA SA to recreate native shadow rasters",
+    BoosterLog("Shadow Pixel Scale saved: %d%%; applies to shadow rasters created after this setting is loaded",
                newValue);
 }
 
@@ -510,12 +532,20 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
 
-        const uintptr_t shadowCameraCreate = aml->GetSym(gtasaHandle, "_ZN13CShadowCamera6CreateEi");
-        if(shadowCameraCreate && aml->Hook((void*)shadowCameraCreate,
-                (void*)HookShadowCameraCreate, (void**)&g_originalShadowCameraCreate))
-            BoosterLog("CShadowCamera::Create hook installed; Shadow Pixel Scale active");
+        const uintptr_t rwRasterCreate = aml->GetSym(gtasaHandle, "_Z14RwRasterCreateiiii");
+        if(rwRasterCreate && aml->Hook((void*)rwRasterCreate,
+                (void*)HookRwRasterCreate, (void**)&g_originalRwRasterCreate))
+            BoosterLog("RwRasterCreate hook installed for scoped shadow raster sizing");
         else
-            BoosterLog("CShadowCamera::Create hook unavailable; Shadow Pixel Scale cannot affect runtime");
+            BoosterLog("RwRasterCreate hook unavailable; native Shadow Pixel Scale disabled");
+
+        const uintptr_t shadowCameraCreate = aml->GetSym(gtasaHandle, "_ZN13CShadowCamera6CreateEi");
+        if(g_originalRwRasterCreate && shadowCameraCreate &&
+           aml->Hook((void*)shadowCameraCreate, (void*)HookShadowCameraCreate,
+                     (void**)&g_originalShadowCameraCreate))
+            BoosterLog("CShadowCamera::Create hook installed; native shadow raster scaling active");
+        else
+            BoosterLog("Native Shadow Pixel Scale unavailable: required raster/camera hook missing");
 
 #ifdef AML32
         const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;

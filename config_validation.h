@@ -37,16 +37,15 @@ inline int ClampInt(int value, int minimum, int maximum)
     return value;
 }
 
-// Scale the shadow raster width/height, preserving at least a valid 1-pixel
-// raster. A 0% setting therefore selects the minimum valid resolution rather
-// than passing an invalid zero size into RenderWare.
-inline int ScaleShadowResolution(int resolution, int percent)
+// Scale the actual RenderWare shadow-raster dimension. The camera's
+// projection/frustum is untouched, so only texel density changes. Keep every
+// raster dimension valid for RenderWare, including the 0% endpoint.
+inline int ScaleShadowDimension(int dimension, int percent)
 {
-    if(resolution <= 0) return resolution;
+    if(dimension <= 0) return dimension;
     percent = ClampInt(percent, 0, 100);
-    if(percent == 0) return 1;
-
-    const long long scaled = (static_cast<long long>(resolution) * percent + 50) / 100;
+    const long long scaled =
+        (static_cast<long long>(dimension) * percent + 50) / 100;
     return scaled < 1 ? 1 : static_cast<int>(scaled);
 }
 }
