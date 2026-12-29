@@ -14,7 +14,7 @@ inline bool ParseIntStrict(const char* text, int& value)
     errno = 0;
     char* end = 0;
     const long parsed = strtol(text, &end, 10);
-    if(errno == ERANGE || end == text || *end != '\\0' ||
+    if(errno == ERANGE || end == text || *end != '\0' ||
        parsed < INT_MIN || parsed > INT_MAX)
         return false;
 
