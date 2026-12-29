@@ -24,6 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Run configuration validation tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror tests/config_tests.cpp -o /tmp/drezz-config-tests
+          /tmp/drezz-config-tests
+
       - name: Install Android NDK
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
