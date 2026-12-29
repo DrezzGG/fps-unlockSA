@@ -51,61 +51,6 @@ static float* g_nativeDrawLodDistance = nullptr;
 static FILE* g_boosterLogFile = nullptr;
 static void BoosterLog(const char* format, ...);
 
-using GlGetStringFn = const unsigned char* (*)(unsigned int);
-using GlTexEnvfFn = void (*)(unsigned int, unsigned int, float);
-static bool g_textureLodBiasDiagnosed = false;
-
-static bool HasGlExtension(const char* extensions, const char* wanted)
-{
-    if(!extensions || !wanted || !wanted[0]) return false;
-    const size_t wantedLength = strlen(wanted);
-    const char* current = extensions;
-    while((current = strstr(current, wanted)) != nullptr)
-    {
-        const bool leftBoundary = current == extensions || current[-1] == ' ';
-        const char right = current[wantedLength];
-        const bool rightBoundary = right == 0 || right == ' ';
-        if(leftBoundary && rightBoundary) return true;
-        current += wantedLength;
-    }
-    return false;
-}
-
-// GLES exposes texture LOD bias through GL_EXT_texture_lod_bias on supported
-// drivers. Inspect the active context first; do not change GL state here.
-static void DiagnoseTextureLodBias()
-{
-    if(g_textureLodBiasDiagnosed || eglGetCurrentContext() == EGL_NO_CONTEXT)
-        return;
-
-    g_textureLodBiasDiagnosed = true;
-    GlGetStringFn getString = (GlGetStringFn)eglGetProcAddress("glGetString");
-    GlTexEnvfFn texEnvf = (GlTexEnvfFn)eglGetProcAddress("glTexEnvf");
-    if(!getString) getString = (GlGetStringFn)dlsym(RTLD_DEFAULT, "glGetString");
-    if(!texEnvf) texEnvf = (GlTexEnvfFn)dlsym(RTLD_DEFAULT, "glTexEnvf");
-    if(!getString)
-    {
-        BoosterLog("LOD-DIAG: glGetString unavailable; active GLES context could not be inspected");
-        return;
-    }
-
-    const char* version = (const char*)getString(0x1F02);   // GL_VERSION
-    const char* renderer = (const char*)getString(0x1F01);  // GL_RENDERER
-    const char* extensions = (const char*)getString(0x1F03); // GL_EXTENSIONS
-    const bool lodBias = HasGlExtension(extensions, "GL_EXT_texture_lod_bias");
-
-    BoosterLog("LOD-DIAG: GLES version=%s renderer=%s",
-        version ? version : "unknown", renderer ? renderer : "unknown");
-    BoosterLog("LOD-DIAG: GL_EXT_texture_lod_bias=%s glTexEnvf=%s",
-        lodBias ? "SUPPORTED" : "NOT SUPPORTED",
-        texEnvf ? "FOUND" : "MISSING");
-
-    if(lodBias && texEnvf)
-        BoosterLog("LOD-DIAG: texture LOD-bias path is available for further validation; no GL state changed");
-    else
-        BoosterLog("LOD-DIAG: texture LOD-bias path is not confirmed on this active GLES context");
-}
-
 static void OpenBoosterLog()
 {
     // Match Ginput's log location: AML's Android data path points to the
@@ -276,19 +221,30 @@ static bool ApplyNativeFramerate(int value)
     return true;
 }
 
+static bool ApplyNativeLodDistance(int percent)
+{
+    if(!g_nativeLodDistScale)
+    {
+        logger->Error("LOD Distance not applied: CRenderer::ms_lodDistScale symbol unavailable");
+        return false;
+    }
+
+    percent = ClampValue(percent, 50, 150);
+    // GTA SA's native default is 1.2 at 100%.
+    *g_nativeLodDistScale = 1.2f * ((float)percent / 100.0f);
+    logger->Info("Native LOD Distance applied: %d%% (CRenderer scale %.2f)",
+                 percent, *g_nativeLodDistScale);
+    return true;
+}
+
 static bool ApplyDrawDistance(int percent)
 {
     percent = ClampValue(percent, 0, 500);
     const float scale = (float)percent / 100.0f;
     bool applied = false;
 
-    // Keep the stock 100% baseline and scale the renderer's horizon/culling
-    // distances together. A small non-zero far plane avoids an invalid camera.
-    if(g_nativeLodDistScale)
-    {
-        *g_nativeLodDistScale = 1.2f * scale;
-        applied = true;
-    }
+    // Draw Distance owns camera horizon/far-clip controls. Native CRenderer
+    // LOD scaling is controlled separately by the LOD Distance slider.
     if(g_nativeFarClipPlane)
     {
         *g_nativeFarClipPlane = GetDesiredFarClipPlane();
@@ -333,7 +289,7 @@ static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
     if(!g_lodDistance) return;
     g_lodDistance->SetInt(newValue);
     cfg->Save();
-    BoosterLog("LOD Distance setting saved: %d%% (GLES texture LOD-bias diagnosis active)", newValue);
+    ApplyNativeLodDistance(newValue);
 }
 
 static void SaveEntry(ConfigEntry* entry, int value, const char* label)
@@ -378,9 +334,6 @@ static void OnGenericSettingChanged(int oldValue, int newValue, void* data)
 
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 {
-    // Inspect the real GLES context once it is current. This is diagnostic only.
-    DiagnoseTextureLodBias();
-
     // Apply the selected VSync mode whenever the surface or setting changes.
     static EGLSurface configuredSurface = EGL_NO_SURFACE;
     static int configuredVSync = -1;
@@ -540,9 +493,7 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane ? "OK" : "missing",
         g_nativeDrawLodDistance ? "OK" : "missing");
 
-    BoosterLog("LOD-DIAG: configured LOD Distance=%d%% (range 50-150)",
-        g_lodDistance ? g_lodDistance->GetInt() : 100);
-
+    ApplyNativeLodDistance(g_lodDistance ? g_lodDistance->GetInt() : 100);
     ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 0);
 
     ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");

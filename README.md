@@ -10,7 +10,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 |---|---|---|
 | Framerate | 20–240 FPS | Implemented: applies the native frame-limit patch |
 | VSync | Off / On | Implemented: applies the selected mode through `eglSwapInterval` |
-| LOD Distance | 50–150% | UI/config plus native RenderWare mipmap diagnostics; numeric distance control still under investigation |
+| LOD Distance | 50–150% | Implemented: writes the native `CRenderer::ms_lodDistScale` value |
 | Fix Physics High FPS | Off / On | Setting UI and config storage only; game-side fix pending |
 | PostFx | Off / Low / Medium / High | Setting UI and config storage only; engine-side patch pending |
 | Draw Distance | 0–500% | Implemented: updates native renderer LOD/far-clip distance globals; device validation pending |
@@ -21,7 +21,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 | Reflection Distance | 0–100% | Setting UI and config storage only; reflection patch pending |
 | Shadow | Default / Player Only | Setting UI and config storage only; shadow patch pending |
 
-**Framerate**, **VSync**, and **Draw Distance** have runtime code. Draw Distance resolves native renderer globals by symbol name; its behavior still needs in-game validation. **LOD Distance** logs whether RenderWare mipmap APIs are exported and their current ON/OFF state; this is diagnostic only and does not yet alter native texture mip selection. The other settings are saved and restored, but do not yet change the game's rendering or physics behavior.
+**Framerate**, **VSync**, and **Draw Distance** have runtime code. Draw Distance resolves native renderer globals by symbol name; its behavior still needs in-game validation. **LOD Distance** directly controls GTA SA's native `CRenderer::ms_lodDistScale`. The stock 100% value maps to 1.2; 50–150% maps proportionally to 0.6–1.8. It is separate from Draw Distance and does not use GLES texture LOD-bias extensions. The other settings are saved and restored, but do not yet change the game's rendering or physics behavior.
 
 ### Framerate and VSync
 
@@ -105,7 +105,7 @@ On startup, numeric settings are strictly parsed and normalized to their support
 
 - The Framerate patch targets GTA SA 2.00 ARM32 and 2.10 ARM64.
 - Draw Distance (0–500%) updates `CRenderer::ms_lodDistScale`, `CRenderer::ms_fFarClipPlane`, and `CDraw::ms_fLODDistance` when those symbols are available. Its minimum value keeps a small non-zero far clip to avoid an invalid camera range.
-- LOD Distance (50–150%) is the texture mip/detail-distance control being diagnosed. The current diagnostic checks RenderWare mipmap getter/setter exports and logs the active global mipmap states; a numeric native distance control is not yet confirmed.
+- LOD Distance (50–150%) writes `CRenderer::ms_lodDistScale` directly. The native GTA SA default is 1.2 at 100%, as documented by the GTA SA reverse-engineering source and Plugin-SDK. It does not depend on GLES 3.x or texture LOD-bias support.
 - Diagnostic output is written as `drezz-booster.log` in the game's current working directory (no hard-coded Android storage path).
 - SAUtils 1.4 does not expose a public API to remove the game's built-in Display → Draw Distance row. Hiding that native row requires a separate GTA menu hook and is not included yet.
 - The SAUtils tab uses the built-in GTA SA `menu_display` texture for its icon, rather than the generic `menu_mainsettings` gear icon.
