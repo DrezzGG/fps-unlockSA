@@ -16,15 +16,12 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 | Draw Distance | 0–250% | Setting UI and config storage only; engine-side patch pending |
 | Shadow Quality | Off / Low / High | Setting UI and config storage only; engine-side patch pending |
 | Frame Pacing | Off / On | Setting UI and config storage only; frame-pacing implementation pending |
-| FPS Counter | Off / On | Implemented: reads SAUtils current FPS and draws a small HUD counter |
 | Fast Render Thread | Off / On | Setting UI and config storage only; thread behavior pending |
 | Reflection Vehicle | Default / Off (All Vehicle) / Player Only | Setting UI and config storage only; reflection patch pending |
 | Reflection Distance | 0–100% | Setting UI and config storage only; reflection patch pending |
 | Shadow | Default / Player Only | Setting UI and config storage only; shadow patch pending |
 
-**Framerate**, **VSync**, and **FPS Counter** currently have runtime behavior. The remaining settings are saved and restored, but do not yet change the game's rendering or physics behavior.
-
-The FPS Counter is disabled by default. When enabled, it displays the current FPS with one decimal place near the upper-left corner. It uses SAUtils' FPS value and the game's native font renderer. Its on-device appearance and compatibility still need in-game testing.
+**Framerate** and **VSync** currently have runtime behavior. The remaining settings are saved and restored, but do not yet change the game's rendering or physics behavior.
 
 ### Framerate and VSync
 
@@ -88,9 +85,6 @@ ShadowQuality=2
 
 ; Frame Pacing: 0 = Off, 1 = On
 FramePacing=0
-
-; FPS Counter: 0 = Off, 1 = On
-FPSCounter=0
 
 ; Fast Render Thread: 0 = Off, 1 = On
 FastRenderThread=0
