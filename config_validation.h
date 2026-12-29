@@ -11,6 +11,14 @@ inline bool ParseIntStrict(const char* text, int& value)
 {
     if(!text || !text[0]) return false;
 
+    const char* digits = text;
+    if(*digits == '+' || *digits == '-') ++digits;
+    if(!*digits) return false;
+    for(const char* current = digits; *current; ++current)
+    {
+        if(*current < '0' || *current > '9') return false;
+    }
+
     errno = 0;
     char* end = 0;
     const long parsed = strtol(text, &end, 10);
