@@ -1,5 +1,5 @@
 // Drezz Booster - GTA San Andreas Android (AML)
-// SAUtils custom settings tab. Framerate: 20-119 FPS, 120 = Unlimited.
+// SAUtils custom settings tab. Framerate: 20-240 FPS with configurable VSync.
 #include <mod/amlmod.h>
 #include <mod/logger.h>
 #include <mod/config.h>
@@ -22,6 +22,7 @@ BEGIN_DEPLIST()
 END_DEPLIST()
 
 static ConfigEntry* g_framerate = nullptr;
+static ConfigEntry* g_vsync = nullptr;
 static ConfigEntry* g_lodScale = nullptr;
 static ConfigEntry* g_fixPhysics = nullptr;
 static ConfigEntry* g_postFx = nullptr;
@@ -47,16 +48,14 @@ static int ClampValue(int value, int minValue, int maxValue)
 
 static int ClampFramerate(int value)
 {
-    return ClampValue(value, 20, 120);
+    return ClampValue(value, 20, 240);
 }
 
 static int ReadFramerateSetting()
 {
     if(!g_framerate) return 120;
     const char* value = g_framerate->GetString();
-    if(!value || !value[0] || strcmp(value, "unlimited") == 0 ||
-       strcmp(value, "Unlimited") == 0)
-        return 120;
+    if(!value || !value[0]) return 120;
 
     char* end = nullptr;
     long parsed = strtol(value, &end, 10);
@@ -68,12 +67,6 @@ static void StoreFramerateSetting(int value)
 {
     if(!g_framerate) return;
     value = ClampFramerate(value);
-    if(value == 120)
-    {
-        g_framerate->SetString("unlimited");
-        return;
-    }
-
     char text[16];
     snprintf(text, sizeof(text), "%d", value);
     g_framerate->SetString(text);
@@ -88,8 +81,7 @@ static bool ApplyNativeFramerate(int value)
     }
 
     value = ClampFramerate(value);
-    // 120 is a UI sentinel for Unlimited, not a 120 FPS cap.
-    const uint32_t nativeLimit = (value == 120) ? 0u : (uint32_t)value;
+    const uint32_t nativeLimit = (uint32_t)value;
 
 #ifdef AML32
     const uintptr_t firstLimit = g_gtasa + 0x5E4978;
@@ -106,8 +98,7 @@ static bool ApplyNativeFramerate(int value)
     aml->Write32(g_gtasa + 0x70A458, instruction);
 #endif
 
-    if(value == 120) logger->Info("Framerate applied: Unlimited");
-    else logger->Info("Framerate applied: %d FPS", value);
+    logger->Info("Framerate applied: %d FPS", value);
     return true;
 }
 
@@ -134,7 +125,6 @@ static void OnFramerateChanged(int oldValue, int newValue, void* data)
 static const char* OnFramerateDraw(int value, void* data)
 {
     value = ClampFramerate(value);
-    if(value == 120) return "Unlimited";
     snprintf(g_valueText, sizeof(g_valueText), "%d FPS", value);
     return g_valueText;
 }
@@ -154,16 +144,19 @@ static void OnGenericSettingChanged(int oldValue, int newValue, void* data)
 
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 {
-    // VSync is disabled so the selected native Framerate limit can take effect.
+    // Apply the selected VSync mode whenever the surface or setting changes.
     static EGLSurface configuredSurface = EGL_NO_SURFACE;
-    if(configuredSurface != surface)
+    static int configuredVSync = -1;
+    const int requestedVSync = (g_vsync && g_vsync->GetInt() != 0) ? 1 : 0;
+    if(configuredSurface != surface || configuredVSync != requestedVSync)
     {
-        if(eglSwapInterval(display, 0) == EGL_TRUE)
+        if(eglSwapInterval(display, requestedVSync) == EGL_TRUE)
         {
             configuredSurface = surface;
-            logger->Info("EGL VSync disabled for Framerate control");
+            configuredVSync = requestedVSync;
+            logger->Info("EGL VSync %s", requestedVSync ? "enabled" : "disabled");
         }
-        else logger->Error("eglSwapInterval(0) failed");
+        else logger->Error("eglSwapInterval(%d) failed", requestedVSync);
     }
     return SwapBuffers(display, surface);
 }
@@ -176,7 +169,11 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
 
     sautils->AddSliderItem(g_boosterTab, "Framerate",
         ReadFramerateSetting(),
-        20, 120, OnFramerateChanged, OnFramerateDraw, nullptr);
+        20, 240, OnFramerateChanged, OnFramerateDraw, nullptr);
+
+    sautils->AddClickableItem(g_boosterTab, "VSync",
+        g_vsync ? g_vsync->GetInt() : 0, 0, 1,
+        kOnOff, OnGenericSettingChanged, g_vsync);
 
     sautils->AddSliderItem(g_boosterTab, "LOD Scale",
         g_lodScale ? g_lodScale->GetInt() : 100,
@@ -214,7 +211,8 @@ ON_MOD_LOAD()
 {
     logger->SetTag("DrezzBooster");
 
-    g_framerate = cfg->Bind("Framerate", "unlimited", "General");
+    g_framerate = cfg->Bind("Framerate", "120", "General");
+    g_vsync = cfg->Bind("VSync", 0, "General");
     g_lodScale = cfg->Bind("LODScale", 100, "General");
     g_fixPhysics = cfg->Bind("FixPhysicsHighFPS", 0, "General");
     g_postFx = cfg->Bind("PostFx", 2, "General");
@@ -223,6 +221,7 @@ ON_MOD_LOAD()
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
     g_fpsCounter = cfg->Bind("FPSCounter", 0, "General");
 
+    if(g_vsync) g_vsync->Clamp(0, 1);
     if(g_lodScale) g_lodScale->Clamp(0, 250);
     if(g_fixPhysics) g_fixPhysics->Clamp(0, 1);
     if(g_postFx) g_postFx->Clamp(0, 3);
