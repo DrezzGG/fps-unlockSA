@@ -87,16 +87,50 @@ static void DiagnoseNativeLodTexture(void* gtasaHandle)
 
 static void OpenBoosterLog()
 {
-    // Use the game's current working directory instead of a hard-coded
-    // Android storage path. The log is created beside the game's files.
-    g_boosterLogFile = fopen("drezz-booster.log", "w");
+    // AML returns the game's .../files directory. Remove that final
+    // component so the diagnostic log is stored in the game directory
+    // itself: Android/data/com.rockstargames.gtasa/drezz-booster.log
+    const char* androidDataPath = aml ? aml->GetAndroidDataPath() : nullptr;
+    if(!androidDataPath || !androidDataPath[0])
+    {
+        if(logger) logger->Error("Could not resolve GTA SA game directory for drezz-booster.log");
+        return;
+    }
+
+    char logPath[512];
+    size_t pathLength = strlen(androidDataPath);
+    while(pathLength > 0 && androidDataPath[pathLength - 1] == '/')
+        --pathLength;
+
+    static const char filesSuffix[] = "/files";
+    const size_t suffixLength = sizeof(filesSuffix) - 1;
+    if(pathLength < suffixLength ||
+       strncmp(androidDataPath + pathLength - suffixLength, filesSuffix, suffixLength) != 0)
+    {
+        if(logger) logger->Error("AML Android data path does not end in /files; refusing incorrect log location");
+        return;
+    }
+
+    size_t gameDirLength = pathLength - suffixLength;
+    if(gameDirLength + sizeof("/drezz-booster.log") > sizeof(logPath))
+    {
+        if(logger) logger->Error("GTA SA game directory path is too long for drezz-booster.log");
+        return;
+    }
+
+    memcpy(logPath, androidDataPath, gameDirLength);
+    logPath[gameDirLength] = '\\0';
+    strncat(logPath, "/drezz-booster.log", sizeof(logPath) - strlen(logPath) - 1);
+
+    g_boosterLogFile = fopen(logPath, "w");
     if(g_boosterLogFile)
     {
-        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\n");
+        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\\n");
         fflush(g_boosterLogFile);
+        if(logger) logger->Info("Diagnostic log opened: %s", logPath);
     }
     else if(logger)
-        logger->Error("Could not create drezz-booster.log in game directory");
+        logger->Error("Could not create diagnostic log at %s", logPath);
 }
 
 static void BoosterLog(const char* format, ...)
