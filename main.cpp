@@ -101,10 +101,8 @@ static void BoosterLog(const char* format, ...)
 
 using RwCameraSetFarClipPlaneFn = void* (*)(void*, float);
 using CameraCreateFn = void* (*)(uintptr_t, uintptr_t, int);
-using ShadowCameraCreateFn = void* (*)(void*, int);
 static RwCameraSetFarClipPlaneFn g_originalRwCameraSetFarClipPlane = nullptr;
 static CameraCreateFn g_originalCameraCreate = nullptr;
-static ShadowCameraCreateFn g_originalShadowCameraCreate = nullptr;
 static void* g_mainCamera = nullptr;
 
 static float GetDesiredFarClipPlane()
@@ -296,29 +294,6 @@ static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
 }
 
 
-static int GetShadowPixelQuality()
-{
-    return g_shadowPixelScale
-        ? ClampValue(g_shadowPixelScale->GetInt(), 0, 100) : 100;
-}
-
-static void* HookShadowCameraCreate(void* shadowCamera, int resolutionPower)
-{
-    if(!g_originalShadowCameraCreate) return nullptr;
-
-    const int percent = GetShadowPixelQuality();
-    const int scaledPower = booster::ScaleShadowResolutionPower(resolutionPower, percent);
-    if(scaledPower != resolutionPower)
-    {
-        const int nativePixels = 1 << resolutionPower;
-        const int scaledPixels = 1 << scaledPower;
-        BoosterLog("Shadow Pixel Quality: %d%% (power %d -> %d; %dx%d -> %dx%d)",
-                   percent, resolutionPower, scaledPower,
-                   nativePixels, nativePixels, scaledPixels, scaledPixels);
-    }
-    return g_originalShadowCameraCreate(shadowCamera, scaledPower);
-}
-
 static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
@@ -509,14 +484,9 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
 
-        const uintptr_t shadowCameraCreate =
-            aml->GetSym(gtasaHandle, "_ZN13CShadowCamera6CreateEi");
-        if(shadowCameraCreate && aml->Hook((void*)shadowCameraCreate,
-                (void*)HookShadowCameraCreate,
-                (void**)&g_originalShadowCameraCreate))
-            BoosterLog("CShadowCamera::Create hook installed; Shadow Pixel Quality active");
-        else
-            BoosterLog("Shadow Pixel Quality unavailable: CShadowCamera::Create hook failed");
+        // Keep the setting visible and saved, but do not intercept shadow-camera
+        // creation until a renderer-safe resolution path is confirmed.
+        BoosterLog("Shadow Pixel Quality renderer hook disabled: Create(int) parameter changes still cause game crashes");
 
 #ifdef AML32
         const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;
