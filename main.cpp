@@ -213,6 +213,8 @@ ON_MOD_LOAD()
 
     g_framerate = cfg->Bind("Framerate", "120", "General");
     g_vsync = cfg->Bind("VSync", 0, "General");
+    // Migrate older "unlimited" values to a real numeric FPS cap.
+    StoreFramerateSetting(ReadFramerateSetting());
     g_lodScale = cfg->Bind("LODScale", 100, "General");
     g_fixPhysics = cfg->Bind("FixPhysicsHighFPS", 0, "General");
     g_postFx = cfg->Bind("PostFx", 2, "General");
