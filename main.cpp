@@ -37,6 +37,7 @@ static ConfigEntry* g_reflectionDistance = nullptr;
 static ConfigEntry* g_shadowMode = nullptr;
 
 static uintptr_t g_gtasa = 0;
+static void* g_gtasaHandle = nullptr;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
 static char g_valueText[32] = {0};
 
@@ -206,13 +207,13 @@ static void OnGenericSettingChanged(int oldValue, int newValue, void* data)
 // Resolve the GTA mobile font API once; never look up symbols in the render loop.
 static void ResolveFPSCounterFont()
 {
-    if(!g_gtasa || !aml)
+    if(!g_gtasa || !g_gtasaHandle || !aml)
     {
         logger->Error("FPS Counter font unavailable: libGTASA or AML interface missing");
         return;
     }
 
-    g_fontSetStyle = (FontSetStyleFn)aml->GetSym(g_gtasa, "_ZN5CFont12SetFontStyleEh");
+    g_fontSetStyle = (FontSetStyleFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont12SetFontStyleEh");
     g_fontSetScale = (FontSetScaleFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetScaleEf");
     g_fontSetColor = (FontSetColorFn)aml->GetSym(g_gtasa, "_ZN5CFont8SetColorE5CRGBA");
     g_fontSetOrientation = (FontSetOrientationFn)aml->GetSym(g_gtasa, "_ZN5CFont14SetOrientationEh");
@@ -250,7 +251,7 @@ static void DrawFPSCounter(void* data)
 
     uint16_t text[24] = {0};
     size_t i = 0;
-    for(; i < sizeof(text) / sizeof(text[0]) - 1 && label[i] != '\\0'; ++i)
+    for(; i < sizeof(text) / sizeof(text[0]) - 1 && label[i] != '\0'; ++i)
         text[i] = (uint8_t)label[i];
 
     const BoosterRGBA white = {255, 255, 255, 255};
@@ -390,7 +391,9 @@ ON_MOD_LOAD()
 ON_ALL_MODS_LOAD()
 {
     g_gtasa = aml->GetLib("libGTASA.so");
+    g_gtasaHandle = aml->GetLibHandle("libGTASA.so");
     if(!g_gtasa) logger->Error("libGTASA.so not found; native Framerate patch unavailable");
+    if(!g_gtasaHandle) logger->Error("libGTASA handle not found; FPS Counter font symbols unavailable");
 
     ApplyNativeFramerate(ReadFramerateSetting());
 
