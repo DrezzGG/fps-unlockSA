@@ -18,7 +18,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 | Frame Pacing | Off / On | Setting UI and config storage only; frame-pacing implementation pending |
 | Fast Render Thread | Off / On | Setting UI and config storage only; thread behavior pending |
 | Reflection Vehicle | Default / Off (All Vehicle) / Player Only | Setting UI and config storage only; reflection patch pending |
-| Reflection Distance | 50–150% | Setting UI and config storage only; reflection patch pending |
+| Reflection Distance | 0–100% | Setting UI and config storage only; reflection patch pending |
 | Shadow | Default / Player Only | Setting UI and config storage only; shadow patch pending |
 
 **Framerate**, **VSync**, and **Draw Distance** have runtime code. Draw Distance resolves native renderer globals by symbol name; its behavior still needs in-game validation. **LOD Distance** logs whether RenderWare mipmap APIs are exported and their current ON/OFF state; this is diagnostic only and does not yet alter native texture mip selection. The other settings are saved and restored, but do not yet change the game's rendering or physics behavior.
@@ -92,7 +92,7 @@ FastRenderThread=0
 ; Reflection Vehicle: 0 = Default, 1 = Off (All Vehicle), 2 = Player Only
 ReflectionVehicle=0
 
-; Reflection Distance: 50-150 (%)
+; Reflection Distance: 0-100 (%)
 ReflectionDistance=0
 
 ; Shadow: 0 = Default, 1 = Player Only
