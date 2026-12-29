@@ -78,7 +78,7 @@ FixPhysicsHighFPS=0
 PostFx=2
 
 ; Draw Distance: 0-350 (%)
-DrawDistance=250
+DrawDistance=100
 
 ; Shadow Quality: 0 = Off, 1 = Low, 2 = High
 ShadowQuality=2
