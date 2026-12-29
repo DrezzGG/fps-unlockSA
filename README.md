@@ -41,8 +41,8 @@ Links:
 1. Install AML 1.2 or newer.
 2. Install SAUtils 1.4 or newer.
 3. Download the correct plugin binary for the game's ABI:
-   - ARM32: libVSyinc32.so
-   - ARM64: libVSyinc64.so
+   - ARM32: libDrezzBooster32.so
+   - ARM64: libDrezzBooster64.so
 4. Put the matching binary in the GTA SA AML mods folder.
 5. Launch the game and open the **Drezz Booster** tab in Settings.
 
