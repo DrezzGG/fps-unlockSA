@@ -30,48 +30,16 @@ static ConfigEntry* g_postFx = nullptr;
 static ConfigEntry* g_drawDistance = nullptr;
 static ConfigEntry* g_shadowQuality = nullptr;
 static ConfigEntry* g_framePacing = nullptr;
-static ConfigEntry* g_fpsCounter = nullptr;
 static ConfigEntry* g_fastRenderThread = nullptr;
 static ConfigEntry* g_reflectionVehicle = nullptr;
 static ConfigEntry* g_reflectionDistance = nullptr;
 static ConfigEntry* g_shadowMode = nullptr;
 
 static uintptr_t g_gtasa = 0;
-static void* g_gtasaHandle = nullptr;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
 static char g_valueText[32] = {0};
 
 static ISAUtils* g_sautils = nullptr;
-
-// Minimal RenderWare font bindings resolved from libGTASA at runtime.
-// Keep the plugin independent from a vendored game SDK.
-struct BoosterRGBA
-{
-    uint8_t r, g, b, a;
-};
-
-using FontSetStyleFn = void (*)(uint8_t);
-using FontSetScaleFn = void (*)(float);
-using FontSetColorFn = void (*)(BoosterRGBA);
-using FontSetOrientationFn = void (*)(uint8_t);
-using FontSetProportionalFn = void (*)(uint8_t);
-using FontSetBackgroundFn = void (*)(uint8_t, uint8_t);
-using FontSetWrapXFn = void (*)(float);
-using FontSetEdgeFn = void (*)(int8_t);
-using FontPrintStringFn = void (*)(float, float, uint16_t*);
-using FontRenderBufferFn = void (*)();
-
-static FontSetStyleFn g_fontSetStyle = nullptr;
-static FontSetScaleFn g_fontSetScale = nullptr;
-static FontSetColorFn g_fontSetColor = nullptr;
-static FontSetOrientationFn g_fontSetOrientation = nullptr;
-static FontSetProportionalFn g_fontSetProportional = nullptr;
-static FontSetBackgroundFn g_fontSetBackground = nullptr;
-static FontSetWrapXFn g_fontSetWrapX = nullptr;
-static FontSetEdgeFn g_fontSetEdge = nullptr;
-static FontPrintStringFn g_fontPrintString = nullptr;
-static FontRenderBufferFn g_fontRenderBuffer = nullptr;
-static bool g_fpsFontReady = false;
 
 static const char* kOnOff[] = {"Off", "On"};
 static const char* kPostFx[] = {"Off", "Low", "Medium", "High"};
@@ -204,87 +172,6 @@ static void OnGenericSettingChanged(int oldValue, int newValue, void* data)
     SaveEntry(entry, newValue, "Drezz Booster option");
 }
 
-// Resolve the GTA mobile font API once; never look up symbols in the render loop.
-static void ResolveFPSCounterFont()
-{
-    if(!g_gtasa || !g_gtasaHandle || !aml)
-    {
-        logger->Error("FPS Counter font unavailable: libGTASA or AML interface missing");
-        return;
-    }
-
-    g_fontSetStyle = (FontSetStyleFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont12SetFontStyleEh");
-    g_fontSetScale = (FontSetScaleFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont8SetScaleEf");
-    g_fontSetColor = (FontSetColorFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont8SetColorE5CRGBA");
-    g_fontSetOrientation = (FontSetOrientationFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont14SetOrientationEh");
-    g_fontSetProportional = (FontSetProportionalFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont15SetProportionalEh");
-    g_fontSetBackground = (FontSetBackgroundFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont13SetBackgroundEhh");
-    g_fontSetWrapX = (FontSetWrapXFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont8SetWrapxEf");
-    g_fontSetEdge = (FontSetEdgeFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont7SetEdgeEa");
-    g_fontPrintString = (FontPrintStringFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont11PrintStringEffPt");
-    g_fontRenderBuffer = (FontRenderBufferFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont16RenderFontBufferEv");
-
-    // Only the five core calls are required to print text. The remaining
-    // CFont state setters are optional and must not disable the whole counter.
-    g_fpsFontReady = g_fontSetStyle && g_fontSetScale && g_fontSetColor &&
-        g_fontPrintString && g_fontRenderBuffer;
-
-    logger->Info("FPS font symbols: style=%d scale=%d color=%d align=%d proportional=%d background=%d wrap=%d edge=%d print=%d render=%d",
-        g_fontSetStyle != nullptr, g_fontSetScale != nullptr, g_fontSetColor != nullptr,
-        g_fontSetOrientation != nullptr, g_fontSetProportional != nullptr,
-        g_fontSetBackground != nullptr, g_fontSetWrapX != nullptr,
-        g_fontSetEdge != nullptr, g_fontPrintString != nullptr,
-        g_fontRenderBuffer != nullptr);
-
-    if(g_fpsFontReady)
-        logger->Info("FPS Counter core font symbols resolved");
-    else
-        logger->Error("FPS Counter unavailable: required CFont core symbol missing");
-}
-
-// Called after the game's effects render. Draw before HUD so the counter stays
-// behind native HUD elements instead of covering important game indicators.
-static void DrawFPSCounter(void* data)
-{
-    static bool callbackLogged = false;
-    if(!callbackLogged)
-    {
-        logger->Info("FPS Counter render callback reached: enabled=%d fontReady=%d sautils=%d",
-            g_fpsCounter ? g_fpsCounter->GetInt() : -1,
-            g_fpsFontReady ? 1 : 0,
-            g_sautils ? 1 : 0);
-        callbackLogged = true;
-    }
-
-    if(!g_fpsCounter || g_fpsCounter->GetInt() == 0 ||
-       !g_sautils || !g_fpsFontReady)
-        return;
-
-    const float fps = g_sautils->GetCurrentFPS();
-    if(!(fps >= 0.0f && fps <= 999.9f))
-        return;
-
-    char label[24];
-    snprintf(label, sizeof(label), "FPS: %.1f", fps);
-
-    uint16_t text[24] = {0};
-    size_t i = 0;
-    for(; i < sizeof(text) / sizeof(text[0]) - 1 && label[i] != '\0'; ++i)
-        text[i] = (uint8_t)label[i];
-
-    const BoosterRGBA white = {255, 255, 255, 255};
-    g_fontSetStyle(1);              // FO_FONT_STYLE_STANDARD
-    g_fontSetScale(0.65f);
-    g_fontSetColor(white);
-    if(g_fontSetOrientation) g_fontSetOrientation(1); // ALIGN_LEFT
-    if(g_fontSetProportional) g_fontSetProportional(1);
-    if(g_fontSetBackground) g_fontSetBackground(0, 0);
-    if(g_fontSetWrapX) g_fontSetWrapX(640.0f);
-    if(g_fontSetEdge) g_fontSetEdge(1);
-    g_fontPrintString(10.0f, 10.0f, text);
-    g_fontRenderBuffer();
-}
-
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 {
     // Apply the selected VSync mode whenever the surface or setting changes.
@@ -342,10 +229,6 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_framePacing ? g_framePacing->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_framePacing);
 
-    sautils->AddClickableItem(g_boosterTab, "FPS Counter",
-        g_fpsCounter ? g_fpsCounter->GetInt() : 0, 0, 1,
-        kOnOff, OnGenericSettingChanged, g_fpsCounter);
-
     sautils->AddClickableItem(g_boosterTab, "Fast Render Thread",
         g_fastRenderThread ? g_fastRenderThread->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_fastRenderThread);
@@ -380,7 +263,6 @@ ON_MOD_LOAD()
     g_drawDistance = cfg->Bind("DrawDistance", 100, "General");
     g_shadowQuality = cfg->Bind("ShadowQuality", 2, "General");
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
-    g_fpsCounter = cfg->Bind("FPSCounter", 0, "General");
     g_fastRenderThread = cfg->Bind("FastRenderThread", 0, "General");
     g_reflectionVehicle = cfg->Bind("ReflectionVehicle", 0, "General");
     g_reflectionDistance = cfg->Bind("ReflectionDistance", 0, "General");
@@ -393,7 +275,6 @@ ON_MOD_LOAD()
     NormalizeIntSetting(g_drawDistance, 100, 0, 250, "DrawDistance");
     NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
     NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
-    NormalizeIntSetting(g_fpsCounter, 0, 0, 1, "FPSCounter");
     NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
     NormalizeIntSetting(g_reflectionVehicle, 0, 0, 2, "ReflectionVehicle");
     NormalizeIntSetting(g_reflectionDistance, 0, 0, 100, "ReflectionDistance");
@@ -409,9 +290,7 @@ ON_MOD_LOAD()
 ON_ALL_MODS_LOAD()
 {
     g_gtasa = aml->GetLib("libGTASA.so");
-    g_gtasaHandle = aml->GetLibHandle("libGTASA.so");
     if(!g_gtasa) logger->Error("libGTASA.so not found; native Framerate patch unavailable");
-    if(!g_gtasaHandle) logger->Error("libGTASA handle not found; FPS Counter font symbols unavailable");
 
     ApplyNativeFramerate(ReadFramerateSetting());
 
@@ -423,9 +302,5 @@ ON_ALL_MODS_LOAD()
     }
 
     g_sautils = sautils;
-    ResolveFPSCounterFont();
-    sautils->AddOnRenderListener(ROfType_Effects, DrawFPSCounter);
-    logger->Info("FPS Counter render callback registered");
-
     RegisterBoosterSettings(sautils);
 }
