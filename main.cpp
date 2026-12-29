@@ -32,9 +32,9 @@ static uintptr_t g_gtasa = 0;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
 static char g_valueText[32] = {0};
 
-static const char* const kOnOff[] = {"Off", "On"};
-static const char* const kPostFx[] = {"Off", "Low", "Medium", "High"};
-static const char* const kShadowQuality[] = {"Off", "Low", "High"};
+static const char* kOnOff[] = {"Off", "On"};
+static const char* kPostFx[] = {"Off", "Low", "Medium", "High"};
+static const char* kShadowQuality[] = {"Off", "Low", "High"};
 
 static int ClampValue(int value, int minValue, int maxValue)
 {
