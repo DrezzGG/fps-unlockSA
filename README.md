@@ -16,7 +16,6 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. It does not p
 | Shadow Quality | Off / Low / High | UI/config implemented; game patch pending |
 | Frame Pacing | Off / On | UI/config implemented; game patch pending |
 | FPS Counter | Off / On | UI/config implemented; counter rendering pending |
-| Config Preset | Default / Performance / Balanced / Quality | UI/config implemented; preset application pending |
 
 ### Framerate
 
@@ -68,14 +67,13 @@ DrawDistance=100
 ShadowQuality=2
 FramePacing=0
 FPSCounter=0
-ConfigPreset=0
 ~~~
 
 ## Technical notes
 
 - The Framerate patch uses the known GTA SA 2.00 ARM32 and 2.10 ARM64 frame-limit locations.
 - 120 is a special Unlimited sentinel, not a 120 FPS target.
-- The SAUtils tab currently uses the built-in menu_mainsettings texture as its icon fallback. A dedicated GTA SA logo texture can replace it when an appropriate texture asset is added.
+- The SAUtils tab uses the built-in GTA SA `menu_display` texture for its icon, rather than the generic `menu_mainsettings` gear icon.
 - If another mod writes to the same native frame-limit locations, the last applied patch may take effect.
 - Disabling VSync can cause screen tearing. Higher frame rates can increase device load, heat, and battery use.
 
