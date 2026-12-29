@@ -60,7 +60,7 @@ static int ReadFramerateSetting()
 
     char* end = nullptr;
     long parsed = strtol(value, &end, 10);
-    if(end == value || *end != '\\0') return 120;
+    if(end == value || *end != '\0') return 120;
     return ClampFramerate((int)parsed);
 }
 
