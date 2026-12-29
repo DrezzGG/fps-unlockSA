@@ -173,7 +173,7 @@ static bool ApplyNativeFramerate(int value)
 
 static bool ApplyDrawDistance(int percent)
 {
-    percent = ClampValue(percent, 0, 300);
+    percent = ClampValue(percent, 0, 350);
     const float scale = (float)percent / 100.0f;
     bool applied = false;
 
@@ -225,7 +225,7 @@ static void OnDrawDistanceChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
     (void)data;
-    newValue = ClampValue(newValue, 0, 300);
+    newValue = ClampValue(newValue, 0, 350);
     if(!g_drawDistance) return;
     g_drawDistance->SetInt(newValue);
     if(ApplyDrawDistance(newValue))
@@ -336,7 +336,7 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
 
     sautils->AddSliderItem(g_boosterTab, "Draw Distance",
         g_drawDistance ? g_drawDistance->GetInt() : 250,
-        0, 300, OnDrawDistanceChanged, OnPercentDraw, nullptr);
+        0, 350, OnDrawDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Shadow Quality",
         g_shadowQuality ? g_shadowQuality->GetInt() : 2, 0, 2,
@@ -389,7 +389,7 @@ ON_MOD_LOAD()
     NormalizeIntSetting(g_lodDistance, 100, 0, 100, "LODDistance");
     NormalizeIntSetting(g_fixPhysics, 0, 0, 1, "FixPhysicsHighFPS");
     NormalizeIntSetting(g_postFx, 2, 0, 3, "PostFx");
-    NormalizeIntSetting(g_drawDistance, 250, 0, 300, "DrawDistance");
+    NormalizeIntSetting(g_drawDistance, 250, 0, 350, "DrawDistance");
     NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
     NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
     NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
