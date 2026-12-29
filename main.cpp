@@ -41,6 +41,13 @@ static char g_valueText[32] = {0};
 
 static ISAUtils* g_sautils = nullptr;
 
+// Native GTA:SA renderer globals resolved by exported C++ symbols.
+// Never use hard-coded PC offsets for the Android game library.
+static float* g_nativeLodDistScale = nullptr;
+static float* g_nativeLowLodDistScale = nullptr;
+static float* g_nativeFarClipPlane = nullptr;
+static float* g_nativeDrawLodDistance = nullptr;
+
 static const char* kOnOff[] = {"Off", "On"};
 static const char* kPostFx[] = {"Off", "Low", "Medium", "High"};
 static const char* kShadowQuality[] = {"Off", "Low", "High"};
@@ -132,6 +139,84 @@ static bool ApplyNativeFramerate(int value)
     return true;
 }
 
+static bool ApplyDrawDistance(int percent)
+{
+    percent = ClampValue(percent, 0, 250);
+    const float scale = (float)percent / 100.0f;
+    bool applied = false;
+
+    // Keep the stock 100% baseline and scale the renderer's horizon/culling
+    // distances together. A small non-zero far plane avoids an invalid camera.
+    if(g_nativeLodDistScale)
+    {
+        *g_nativeLodDistScale = 1.2f * scale;
+        applied = true;
+    }
+    if(g_nativeFarClipPlane)
+    {
+        float distance = 30000.0f * scale;
+        if(distance < 1000.0f) distance = 1000.0f;
+        *g_nativeFarClipPlane = distance;
+        applied = true;
+    }
+    if(g_nativeDrawLodDistance)
+    {
+        float distance = 30000.0f * scale;
+        if(distance < 1000.0f) distance = 1000.0f;
+        *g_nativeDrawLodDistance = distance;
+        applied = true;
+    }
+
+    if(applied)
+        logger->Info("Draw Distance applied: %d%% (scale %.2f)", percent, scale);
+    else
+        logger->Error("Draw Distance not applied: renderer symbols unavailable");
+    return applied;
+}
+
+static bool ApplyLodScale(int percent)
+{
+    percent = ClampValue(percent, 0, 250);
+    if(!g_nativeLowLodDistScale)
+    {
+        logger->Error("LOD Scale not applied: CRenderer::ms_lowLodDistScale unavailable");
+        return false;
+    }
+
+    *g_nativeLowLodDistScale = (float)percent / 100.0f;
+    logger->Info("LOD Scale applied: %d%% (scale %.2f)", percent,
+                 *g_nativeLowLodDistScale);
+    return true;
+}
+
+static void OnDrawDistanceChanged(int oldValue, int newValue, void* data)
+{
+    (void)oldValue;
+    (void)data;
+    newValue = ClampValue(newValue, 0, 250);
+    if(!g_drawDistance) return;
+    g_drawDistance->SetInt(newValue);
+    if(ApplyDrawDistance(newValue))
+    {
+        cfg->Save();
+        logger->Info("Draw Distance setting saved: %d%%", newValue);
+    }
+}
+
+static void OnLodScaleChanged(int oldValue, int newValue, void* data)
+{
+    (void)oldValue;
+    (void)data;
+    newValue = ClampValue(newValue, 0, 250);
+    if(!g_lodScale) return;
+    g_lodScale->SetInt(newValue);
+    if(ApplyLodScale(newValue))
+    {
+        cfg->Save();
+        logger->Info("LOD Scale setting saved: %d%%", newValue);
+    }
+}
+
 static void SaveEntry(ConfigEntry* entry, int value, const char* label)
 {
     if(!entry) return;
@@ -207,7 +292,7 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
 
     sautils->AddSliderItem(g_boosterTab, "LOD Scale",
         g_lodScale ? g_lodScale->GetInt() : 100,
-        0, 250, OnGenericSettingChanged, OnPercentDraw, g_lodScale);
+        0, 250, OnLodScaleChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Fix Physics High FPS",
         g_fixPhysics ? g_fixPhysics->GetInt() : 0, 0, 1,
@@ -219,7 +304,7 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
 
     sautils->AddSliderItem(g_boosterTab, "Draw Distance",
         g_drawDistance ? g_drawDistance->GetInt() : 100,
-        0, 250, OnGenericSettingChanged, OnPercentDraw, g_drawDistance);
+        0, 250, OnDrawDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Shadow Quality",
         g_shadowQuality ? g_shadowQuality->GetInt() : 2, 0, 2,
@@ -293,6 +378,24 @@ ON_ALL_MODS_LOAD()
     if(!g_gtasa) logger->Error("libGTASA.so not found; native Framerate patch unavailable");
 
     ApplyNativeFramerate(ReadFramerateSetting());
+
+    void* gtasaHandle = aml->GetLibHandle("libGTASA.so");
+    if(gtasaHandle)
+    {
+        g_nativeLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer15ms_lodDistScaleE");
+        g_nativeLowLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer18ms_lowLodDistScaleE");
+        g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
+        g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw13ms_fLODDistanceE");
+    }
+
+    logger->Info("Renderer symbols: lod=%s lowLod=%s farClip=%s drawLod=%s",
+        g_nativeLodDistScale ? "OK" : "missing",
+        g_nativeLowLodDistScale ? "OK" : "missing",
+        g_nativeFarClipPlane ? "OK" : "missing",
+        g_nativeDrawLodDistance ? "OK" : "missing");
+
+    ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 100);
+    ApplyLodScale(g_lodScale ? g_lodScale->GetInt() : 100);
 
     ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");
     if(!sautils)
