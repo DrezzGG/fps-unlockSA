@@ -24,7 +24,7 @@ END_DEPLIST()
 
 static ConfigEntry* g_framerate = nullptr;
 static ConfigEntry* g_vsync = nullptr;
-static ConfigEntry* g_lodScale = nullptr;
+static ConfigEntry* g_lodDistance = nullptr;
 static ConfigEntry* g_fixPhysics = nullptr;
 static ConfigEntry* g_postFx = nullptr;
 static ConfigEntry* g_drawDistance = nullptr;
@@ -58,7 +58,7 @@ static float GetDesiredFarClipPlane()
 {
     int percent = g_drawDistance ? g_drawDistance->GetInt() : 100;
     if(percent < 0) percent = 0;
-    if(percent > 250) percent = 250;
+    if(percent > 300) percent = 300;
     float distance = 30000.0f * ((float)percent / 100.0f);
     return distance < 1000.0f ? 1000.0f : distance;
 }
@@ -173,7 +173,7 @@ static bool ApplyNativeFramerate(int value)
 
 static bool ApplyDrawDistance(int percent)
 {
-    percent = ClampValue(percent, 0, 250);
+    percent = ClampValue(percent, 0, 300);
     const float scale = (float)percent / 100.0f;
     bool applied = false;
 
@@ -206,17 +206,17 @@ static bool ApplyDrawDistance(int percent)
     return applied;
 }
 
-static bool ApplyLodScale(int percent)
+static bool ApplyLodDistance(int percent)
 {
-    percent = ClampValue(percent, 0, 250);
+    percent = ClampValue(percent, 0, 100);
     if(!g_nativeLowLodDistScale)
     {
-        logger->Error("LOD Scale not applied: CRenderer::ms_lowLodDistScale unavailable");
+        logger->Error("LOD Distance not applied: CRenderer::ms_lowLodDistScale unavailable");
         return false;
     }
 
     *g_nativeLowLodDistScale = (float)percent / 100.0f;
-    logger->Info("LOD Scale applied: %d%% (scale %.2f)", percent,
+    logger->Info("LOD Distance applied: %d%% (scale %.2f)", percent,
                  *g_nativeLowLodDistScale);
     return true;
 }
@@ -225,7 +225,7 @@ static void OnDrawDistanceChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
     (void)data;
-    newValue = ClampValue(newValue, 0, 250);
+    newValue = ClampValue(newValue, 0, 300);
     if(!g_drawDistance) return;
     g_drawDistance->SetInt(newValue);
     if(ApplyDrawDistance(newValue))
@@ -235,17 +235,17 @@ static void OnDrawDistanceChanged(int oldValue, int newValue, void* data)
     }
 }
 
-static void OnLodScaleChanged(int oldValue, int newValue, void* data)
+static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
     (void)data;
-    newValue = ClampValue(newValue, 0, 250);
-    if(!g_lodScale) return;
-    g_lodScale->SetInt(newValue);
-    if(ApplyLodScale(newValue))
+    newValue = ClampValue(newValue, 0, 100);
+    if(!g_lodDistance) return;
+    g_lodDistance->SetInt(newValue);
+    if(ApplyLodDistance(newValue))
     {
         cfg->Save();
-        logger->Info("LOD Scale setting saved: %d%%", newValue);
+        logger->Info("LOD Distance setting saved: %d%%", newValue);
     }
 }
 
@@ -322,9 +322,9 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_vsync ? g_vsync->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_vsync);
 
-    sautils->AddSliderItem(g_boosterTab, "LOD Scale",
-        g_lodScale ? g_lodScale->GetInt() : 100,
-        0, 250, OnLodScaleChanged, OnPercentDraw, nullptr);
+    sautils->AddSliderItem(g_boosterTab, "LOD Distance",
+        g_lodDistance ? g_lodDistance->GetInt() : 100,
+        0, 100, OnLodDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Fix Physics High FPS",
         g_fixPhysics ? g_fixPhysics->GetInt() : 0, 0, 1,
@@ -336,7 +336,7 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
 
     sautils->AddSliderItem(g_boosterTab, "Draw Distance",
         g_drawDistance ? g_drawDistance->GetInt() : 100,
-        0, 250, OnDrawDistanceChanged, OnPercentDraw, nullptr);
+        0, 300, OnDrawDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Shadow Quality",
         g_shadowQuality ? g_shadowQuality->GetInt() : 2, 0, 2,
@@ -374,7 +374,7 @@ ON_MOD_LOAD()
     g_vsync = cfg->Bind("VSync", 0, "General");
     // Migrate older "unlimited" values to a real numeric FPS cap.
     StoreFramerateSetting(ReadFramerateSetting());
-    g_lodScale = cfg->Bind("LODScale", 100, "General");
+    g_lodDistance = cfg->Bind("LODDistance", 100, "General");
     g_fixPhysics = cfg->Bind("FixPhysicsHighFPS", 0, "General");
     g_postFx = cfg->Bind("PostFx", 2, "General");
     g_drawDistance = cfg->Bind("DrawDistance", 100, "General");
@@ -386,10 +386,10 @@ ON_MOD_LOAD()
     g_shadowMode = cfg->Bind("ShadowMode", 0, "General");
 
     NormalizeIntSetting(g_vsync, 0, 0, 1, "VSync");
-    NormalizeIntSetting(g_lodScale, 100, 0, 250, "LODScale");
+    NormalizeIntSetting(g_lodDistance, 100, 0, 100, "LODDistance");
     NormalizeIntSetting(g_fixPhysics, 0, 0, 1, "FixPhysicsHighFPS");
     NormalizeIntSetting(g_postFx, 2, 0, 3, "PostFx");
-    NormalizeIntSetting(g_drawDistance, 100, 0, 250, "DrawDistance");
+    NormalizeIntSetting(g_drawDistance, 100, 0, 300, "DrawDistance");
     NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
     NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
     NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
@@ -451,7 +451,7 @@ ON_ALL_MODS_LOAD()
         g_nativeDrawLodDistance ? "OK" : "missing");
 
     ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 100);
-    ApplyLodScale(g_lodScale ? g_lodScale->GetInt() : 100);
+    ApplyLodDistance(g_lodDistance ? g_lodDistance->GetInt() : 100);
 
     ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");
     if(!sautils)
