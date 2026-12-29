@@ -8,7 +8,8 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. It does not p
 
 | Setting | Options | Current implementation |
 |---|---|---|
-| Framerate | 20–119 FPS; Unlimited (stored as text; native value 0) | Native frame-limit patch + EGL VSync disabled |
+| Framerate | 20–240 FPS | Native frame-limit patch |
+| VSync | Off / On | EGL swap interval follows the selected setting |
 | LOD Scale | 0–250% | UI/config implemented; game patch pending |
 | Fix Physics High FPS | Off / On | UI/config implemented; game patch pending |
 | PostFx | Off / Low / Medium / High | UI/config implemented; game patch pending |
@@ -17,11 +18,11 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. It does not p
 | Frame Pacing | Off / On | UI/config implemented; game patch pending |
 | FPS Counter | Off / On | UI/config implemented; counter rendering pending |
 
-### Framerate
+### Framerate and VSync
 
-- **20–119** applies the selected FPS cap.
-- **120** is displayed as **Unlimited**. It maps to native value 0; it is not a 120 FPS cap.
-- EGL VSync is disabled automatically so display synchronization does not impose an additional cap.
+- Framerate is a numeric cap from **20 to 240 FPS**; there is no Unlimited mode.
+- VSync is independently configurable as **Off** or **On** and is applied through `eglSwapInterval` when the EGL surface or setting changes.
+- Older config values such as `Framerate=unlimited` are migrated to the numeric default of `120` on load.
 
 The other controls are intentionally exposed now as requested, even though their engine-side implementations are not complete yet. Their selections are stored in the configuration file and restored on the next launch.
 
@@ -56,8 +57,11 @@ Configuration filename: `net.drezz.Booster.ini`
 ; Author: Drezz
 
 [General]
-; 20-119 = FPS cap; unlimited = native Unlimited (0)
-Framerate=unlimited
+; Framerate cap: 20-240 FPS
+Framerate=120
+
+; VSync: 0 = Off, 1 = On
+VSync=0
 
 ; Placeholder settings are saved even before their engine patches are ready.
 LODScale=100
@@ -72,10 +76,9 @@ FPSCounter=0
 ## Technical notes
 
 - The Framerate patch uses the known GTA SA 2.00 ARM32 and 2.10 ARM64 frame-limit locations.
-- 120 is a special Unlimited sentinel, not a 120 FPS target.
 - The SAUtils tab uses the built-in GTA SA `menu_display` texture for its icon, rather than the generic `menu_mainsettings` gear icon.
 - If another mod writes to the same native frame-limit locations, the last applied patch may take effect.
-- Disabling VSync can cause screen tearing. Higher frame rates can increase device load, heat, and battery use.
+- Disabling VSync can cause screen tearing. Enabling VSync may synchronize output to the display refresh rate, so the selected FPS cap may not be reached. Higher frame rates can increase device load, heat, and battery use.
 
 ## Build
 
