@@ -64,7 +64,7 @@ static bool HasGlExtension(const char* extensions, const char* wanted)
     {
         const bool leftBoundary = current == extensions || current[-1] == ' ';
         const char right = current[wantedLength];
-        const bool rightBoundary = right == '\\0' || right == ' ';
+        const bool rightBoundary = right == 0 || right == ' ';
         if(leftBoundary && rightBoundary) return true;
         current += wantedLength;
     }
