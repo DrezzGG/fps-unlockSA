@@ -49,6 +49,7 @@ static float* g_nativeFarClipPlane = nullptr;
 static float* g_nativeDrawLodDistance = nullptr;
 
 static FILE* g_boosterLogFile = nullptr;
+static void BoosterLog(const char* format, ...);
 
 using RwTextureGetBoolFn = int (*)();
 using RwTextureSetBoolFn = int (*)(int);
