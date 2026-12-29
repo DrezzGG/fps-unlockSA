@@ -37,16 +37,17 @@ inline int ClampInt(int value, int minimum, int maximum)
     return value;
 }
 
-// Scale the actual RenderWare shadow-raster dimension. The camera's
-// projection/frustum is untouched, so only texel density changes. Keep every
-// raster dimension valid for RenderWare, including the 0% endpoint.
+// Scale only useful shadow-map dimensions. Small auxiliary rasters
+// (for example 16x16 helper textures) must retain their native dimensions.
+// Keep scaled shadow maps at least 64 texels wide/high; tiny RenderWare
+// rasters are not safe targets for this quality control.
 inline int ScaleShadowDimension(int dimension, int percent)
 {
-    if(dimension <= 0) return dimension;
+    if(dimension < 64) return dimension;
     percent = ClampInt(percent, 0, 100);
     const long long scaled =
         (static_cast<long long>(dimension) * percent + 50) / 100;
-    return scaled < 1 ? 1 : static_cast<int>(scaled);
+    return scaled < 64 ? 64 : static_cast<int>(scaled);
 }
 }
 

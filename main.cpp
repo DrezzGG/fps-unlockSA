@@ -310,7 +310,7 @@ static int GetShadowPixelScale()
 
 static void* HookRwRasterCreate(int width, int height, int depth, int flags)
 {
-    if(g_insideShadowCameraCreate)
+    if(g_insideShadowCameraCreate && width >= 64 && height >= 64)
     {
         const int percent = GetShadowPixelScale();
         const int scaledWidth = booster::ScaleShadowDimension(width, percent);

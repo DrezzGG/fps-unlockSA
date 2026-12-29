@@ -30,9 +30,12 @@ int main()
     assert(booster::ScaleShadowDimension(512, 75) == 384);
     assert(booster::ScaleShadowDimension(512, 50) == 256);
     assert(booster::ScaleShadowDimension(512, 25) == 128);
-    assert(booster::ScaleShadowDimension(512, 10) == 51);
-    assert(booster::ScaleShadowDimension(512, 0) == 1);
-    assert(booster::ScaleShadowDimension(3, 25) == 1);
+    assert(booster::ScaleShadowDimension(512, 10) == 64);
+    assert(booster::ScaleShadowDimension(512, 0) == 64);
+    assert(booster::ScaleShadowDimension(128, 30) == 64);
+    assert(booster::ScaleShadowDimension(63, 25) == 63);
+    assert(booster::ScaleShadowDimension(16, 30) == 16);
+    assert(booster::ScaleShadowDimension(3, 25) == 3);
     assert(booster::ScaleShadowDimension(512, 150) == 512);
     assert(booster::ScaleShadowDimension(0, 50) == 0);
     assert(booster::ScaleShadowDimension(-1, 50) == -1);
