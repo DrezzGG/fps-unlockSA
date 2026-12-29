@@ -11,7 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
-#include <sys/stat.h>
 
 #include "isautils.h"
 #include "config_validation.h"
@@ -57,16 +56,16 @@ static int g_lastLoggedLodPercent = -1;
 
 static void OpenBoosterLog()
 {
-    const char* externalPath = "/sdcard/Android/data/com.rockstargames.gtasa/files/drezz-booster.log";
-    mkdir("/sdcard/Android/data/com.rockstargames.gtasa/files", 0771);
-    g_boosterLogFile = fopen(externalPath, "w");
-    if(!g_boosterLogFile)
-        g_boosterLogFile = fopen("/data/data/com.rockstargames.gtasa/files/drezz-booster.log", "w");
+    // Use the game's current working directory instead of a hard-coded
+    // Android storage path. The log is created beside the game's files.
+    g_boosterLogFile = fopen("drezz-booster.log", "w");
     if(g_boosterLogFile)
     {
-        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\n");
+        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\\n");
         fflush(g_boosterLogFile);
     }
+    else if(logger)
+        logger->Error("Could not create drezz-booster.log in game directory");
 }
 
 static void BoosterLog(const char* format, ...)
