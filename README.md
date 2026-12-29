@@ -1,78 +1,62 @@
-# VSyinc Limiter
+# Drezz Booster
 
-A lightweight Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas (Android)**. It controls the game's EGL VSync interval to remove or restore the VSync-based frame-rate ceiling.
+A lightweight Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas (Android)**. It adds one **Framerate** slider to **Settings → Game** through SAUtils and controls both the game's native frame limit and EGL VSync.
 
-> **Important:** This plugin only controls EGL VSync. It does **not** remove or modify GTA SA's internal 30 FPS Frame Limiter. Install **GTA:SA More Settings** as well if you need to change the game's own FPS limit.
+## Framerate setting
+
+The SAUtils slider has this range:
+
+- **20–119** — applies the selected FPS limit.
+- **120** — displays **Unlimited** and writes `0` to the game's native frame-limit sites. It does **not** mean 120 FPS.
+
+EGL VSync is disabled while this setting is active so the selected native limit is not additionally constrained by display synchronization.
 
 ## Requirements
 
-### Required
-
-- **GTA San Andreas for Android** with a compatible AML setup.
+- **Grand Theft Auto: San Andreas for Android** with a compatible AML setup.
 - **Android Mod Loader (AML) 1.2 or newer.**
-- **GTA:SA More Settings** — required to change the game's internal FPS limit. Without it, GTA SA's built-in Frame Limiter can keep the game capped at 30 FPS even when VSync is disabled.
-
-Links:
-- [GTA:SA More Settings — GitHub](https://github.com/AndroidModLoader/GTASA_MoreSettings)
-- [More Settings releases](https://github.com/AndroidModLoader/GTASA_MoreSettings/releases)
-
-### Optional
-
-- **SAUtils 1.4 or newer** — adds the **VSyinc** toggle to the game's **Settings → Game** page, allowing you to switch VSync on or off without editing the INI file.
+- **SAUtils 1.4 or newer** — required for the in-game Framerate slider.
 
 Links:
 - [SAUtils — GitHub](https://github.com/AndroidModLoader/SAUtils)
 - [SAUtils releases](https://github.com/AndroidModLoader/SAUtils/releases)
 
-**Dependency note:** SAUtils is optional for VSyinc Limiter itself. However, GTA:SA More Settings also integrates with SAUtils for its in-game settings, so install the SAUtils version required by More Settings when using that mod.
+GTA:SA More Settings is no longer required for this plugin's Framerate control. If More Settings is also installed, avoid changing its separate **FPS Limit** setting because it writes to the same native frame-limit locations.
 
 ## Installation
 
 1. Install AML 1.2 or newer for your GTA SA Android installation.
-2. Install GTA:SA More Settings. This is needed to change the game's internal FPS limit.
-3. (Optional) Install SAUtils 1.4 or newer if you want the VSyinc toggle inside **Settings → Game**. If More Settings requires SAUtils, install it even if you do not need the VSyinc menu entry.
-4. Download the correct VSyinc Limiter build for your device architecture:
+2. Install SAUtils 1.4 or newer.
+3. Download the correct build for your device architecture:
    - **32-bit ARM:** `libVSyinc32.so`
    - **64-bit ARM:** `libVSyinc64.so`
-5. Place the plugin file in your GTA SA AML `mods` folder.
-6. Launch the game. If SAUtils is installed, open **Settings → Game** and find **VSyinc**.
+4. Place the plugin file in your GTA SA AML `mods` folder.
+5. Launch the game, then open **Settings → Game → Framerate**.
 
-Use the 32-bit plugin only with a 32-bit game environment, and the 64-bit plugin only with a 64-bit game environment. Do not install both variants together.
-
-## How it works
-
-The plugin hooks EGL buffer swapping and applies the configured EGL swap interval:
-
-| Setting | EGL VSync | Result |
-|---|---:|---|
-| `VSyinc=0` / **Off** | 0 | Disables VSync synchronization; removes the VSync-based refresh-rate ceiling. |
-| `VSyinc=1` / **On** | 1 | Enables normal VSync synchronization; frame presentation follows the display refresh cycle. |
-
-### ⚠️ Important FPS warning — read before configuring
-
-- **VSyinc Off = VSync disabled = FPS unlock from the VSync/Hz ceiling.**
-- **VSyinc On = VSync enabled = FPS synchronized to the display refresh cycle.**
-- **VSyinc Off does not automatically remove GTA SA's built-in 30 FPS Frame Limiter.** Without More Settings, the game may remain locked at 30 FPS.
-- More Settings exposes GTA SA's own **FPS Limit** control. Configure that limit as desired; this plugin does not alter that internal limiter.
-- "FPS unlock" here means removing the VSync-based cap, **not guaranteeing unlimited FPS**. Actual FPS depends on the device, GPU, game load, driver, and the game's separate FPS limit.
-- Disabling VSync can cause screen tearing. Higher frame rates can also increase device load, heat, and battery use.
+Use only the binary matching your game's ABI. Do not install both variants together.
 
 ## Configuration
 
 Configuration filename: `net.drezz.VSyincLimiter.ini`
 
-    ; VSyinc Limiter configuration
+    ; Drezz Booster configuration
     ; Author: Drezz
     ; Credits: RusJJ, GitHub
 
     [General]
-    ; 0 = Off (VSync disabled / removes VSync Hz ceiling)
-    ; 1 = On  (VSync enabled)
-    VSyinc=0
+    ; 20-119 = FPS cap
+    ; 120 = Unlimited (native frame-limit value 0)
+    Framerate=120
 
-If SAUtils is installed, the **VSyinc** setting appears in **Settings → Game** with exactly two choices: **Off** and **On**. The selected value is saved to the INI file.
+The previous `VSyinc` toggle is replaced by the Framerate slider. EGL VSync is disabled automatically while Framerate control is active.
 
-Without SAUtils, the plugin still works; edit `VSyinc` in the INI file to change the behavior.
+## Technical notes
+
+- The native frame-limit patch uses the same GTA SA 2.00 ARM32 and 2.10 ARM64 locations used by GTA:SA More Settings.
+- **120 is a special Unlimited sentinel**, not a 120 FPS target.
+- Actual performance still depends on the device, graphics driver, scene complexity, and game workload.
+- Disabling VSync can cause screen tearing. Higher frame rates can also increase device load, heat, and battery use.
+- If another mod changes the same native frame-limit locations, the last applied patch may take effect.
 
 ## Plugin files
 
@@ -80,14 +64,6 @@ Without SAUtils, the plugin still works; edit `VSyinc` in the INI file to change
 |---|---|
 | `armeabi-v7a` | `libVSyinc32.so` |
 | `arm64-v8a` | `libVSyinc64.so` |
-
-## Features
-
-- Enable or disable EGL VSync.
-- Live configuration read during buffer swapping.
-- Optional SAUtils integration in the built-in **Settings → Game** page.
-- Separate builds for ARMv7 and ARM64.
-- Does not patch GTA SA's `CTimer`, `RsGlobal`, or internal FPS limiter.
 
 ## Credits
 
