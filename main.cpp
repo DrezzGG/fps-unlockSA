@@ -25,7 +25,7 @@ END_DEPLIST()
 
 static ConfigEntry* g_framerate = nullptr;
 static ConfigEntry* g_vsync = nullptr;
-static ConfigEntry* g_lodDistance = nullptr;
+static ConfigEntry* g_lodTextureDistance = nullptr;
 static ConfigEntry* g_fixPhysics = nullptr;
 static ConfigEntry* g_postFx = nullptr;
 static ConfigEntry* g_drawDistance = nullptr;
@@ -45,14 +45,10 @@ static ISAUtils* g_sautils = nullptr;
 // Native GTA:SA renderer globals resolved by exported C++ symbols.
 // Never use hard-coded PC offsets for the Android game library.
 static float* g_nativeLodDistScale = nullptr;
-static float* g_nativeLowLodDistScale = nullptr;
 static float* g_nativeFarClipPlane = nullptr;
 static float* g_nativeDrawLodDistance = nullptr;
 
-using RendererScanWorldFn = void (*)();
-static RendererScanWorldFn g_originalScanWorld = nullptr;
 static FILE* g_boosterLogFile = nullptr;
-static int g_lastLoggedLodPercent = -1;
 
 static void OpenBoosterLog()
 {
@@ -94,7 +90,7 @@ static float GetDesiredFarClipPlane()
 {
     int percent = g_drawDistance ? g_drawDistance->GetInt() : 100;
     if(percent < 0) percent = 0;
-    if(percent > 300) percent = 300;
+    if(percent > 500) percent = 500;
     float distance = 30000.0f * ((float)percent / 100.0f);
     return distance < 1000.0f ? 1000.0f : distance;
 }
@@ -209,7 +205,7 @@ static bool ApplyNativeFramerate(int value)
 
 static bool ApplyDrawDistance(int percent)
 {
-    percent = ClampValue(percent, 0, 350);
+    percent = ClampValue(percent, 0, 500);
     const float scale = (float)percent / 100.0f;
     bool applied = false;
 
@@ -242,58 +238,11 @@ static bool ApplyDrawDistance(int percent)
     return applied;
 }
 
-static void HookRendererScanWorld()
-{
-    if(!g_originalScanWorld)
-        return;
-
-    float originalScale = 1.0f;
-    bool changed = false;
-    int percent = g_lodDistance ? ClampValue(g_lodDistance->GetInt(), 0, 100) : 100;
-    if(g_nativeLowLodDistScale)
-    {
-        // ConstructRenderList recalculates this native value every frame.
-        // ScanWorld is called immediately afterwards, while visibility tests
-        // consume it, so apply the user multiplier for this scan only.
-        originalScale = *g_nativeLowLodDistScale;
-        *g_nativeLowLodDistScale = originalScale * ((float)percent / 100.0f);
-        changed = true;
-
-        if(g_lastLoggedLodPercent != percent)
-        {
-            BoosterLog("LOD Distance runtime: setting=%d%% engineBase=%.3f effective=%.3f",
-                       percent, originalScale, *g_nativeLowLodDistScale);
-            g_lastLoggedLodPercent = percent;
-        }
-    }
-
-    g_originalScanWorld();
-
-    if(changed)
-        *g_nativeLowLodDistScale = originalScale;
-}
-
-static bool ApplyLodDistance(int percent)
-{
-    percent = ClampValue(percent, 0, 100);
-    if(!g_nativeLowLodDistScale || !g_originalScanWorld)
-    {
-        BoosterLog("LOD Distance unavailable: lowLodScale=%s ScanWorldHook=%s",
-                   g_nativeLowLodDistScale ? "OK" : "missing",
-                   g_originalScanWorld ? "OK" : "missing");
-        return false;
-    }
-
-    g_lastLoggedLodPercent = -1;
-    BoosterLog("LOD Distance configured: %d%%; multiplier is applied during each world scan", percent);
-    return true;
-}
-
 static void OnDrawDistanceChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
     (void)data;
-    newValue = ClampValue(newValue, 0, 350);
+    newValue = ClampValue(newValue, 0, 500);
     if(!g_drawDistance) return;
     g_drawDistance->SetInt(newValue);
     if(ApplyDrawDistance(newValue))
@@ -303,18 +252,15 @@ static void OnDrawDistanceChanged(int oldValue, int newValue, void* data)
     }
 }
 
-static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
+static void OnLodTextureDistanceChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
     (void)data;
     newValue = ClampValue(newValue, 0, 100);
-    if(!g_lodDistance) return;
-    g_lodDistance->SetInt(newValue);
-    if(ApplyLodDistance(newValue))
-    {
-        cfg->Save();
-        logger->Info("LOD Distance setting saved: %d%%", newValue);
-    }
+    if(!g_lodTextureDistance) return;
+    g_lodTextureDistance->SetInt(newValue);
+    cfg->Save();
+    BoosterLog("LOD Texture Distance setting saved: %d%% (native texture-distance control pending)", newValue);
 }
 
 static void SaveEntry(ConfigEntry* entry, int value, const char* label)
@@ -390,9 +336,9 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_vsync ? g_vsync->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_vsync);
 
-    sautils->AddSliderItem(g_boosterTab, "LOD Distance",
-        g_lodDistance ? g_lodDistance->GetInt() : 100,
-        0, 100, OnLodDistanceChanged, OnPercentDraw, nullptr);
+    sautils->AddSliderItem(g_boosterTab, "LOD Texture Distance",
+        g_lodTextureDistance ? g_lodTextureDistance->GetInt() : 100,
+        0, 100, OnLodTextureDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Fix Physics High FPS",
         g_fixPhysics ? g_fixPhysics->GetInt() : 0, 0, 1,
@@ -403,8 +349,8 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         kPostFx, OnGenericSettingChanged, g_postFx);
 
     sautils->AddSliderItem(g_boosterTab, "Draw Distance",
-        g_drawDistance ? g_drawDistance->GetInt() : 250,
-        0, 350, OnDrawDistanceChanged, OnPercentDraw, nullptr);
+        g_drawDistance ? g_drawDistance->GetInt() : 100,
+        0, 500, OnDrawDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Shadow Quality",
         g_shadowQuality ? g_shadowQuality->GetInt() : 2, 0, 2,
@@ -444,7 +390,7 @@ ON_MOD_LOAD()
     g_vsync = cfg->Bind("VSync", 0, "General");
     // Migrate older "unlimited" values to a real numeric FPS cap.
     StoreFramerateSetting(ReadFramerateSetting());
-    g_lodDistance = cfg->Bind("LODDistance", 100, "General");
+    g_lodTextureDistance = cfg->Bind("LODTextureDistance", 100, "General");
     g_fixPhysics = cfg->Bind("FixPhysicsHighFPS", 0, "General");
     g_postFx = cfg->Bind("PostFx", 2, "General");
     g_drawDistance = cfg->Bind("DrawDistance", 100, "General");
@@ -456,10 +402,10 @@ ON_MOD_LOAD()
     g_shadowMode = cfg->Bind("ShadowMode", 0, "General");
 
     NormalizeIntSetting(g_vsync, 0, 0, 1, "VSync");
-    NormalizeIntSetting(g_lodDistance, 100, 0, 100, "LODDistance");
+    NormalizeIntSetting(g_lodTextureDistance, 100, 0, 100, "LODTextureDistance");
     NormalizeIntSetting(g_fixPhysics, 0, 0, 1, "FixPhysicsHighFPS");
     NormalizeIntSetting(g_postFx, 2, 0, 3, "PostFx");
-    NormalizeIntSetting(g_drawDistance, 100, 0, 350, "DrawDistance");
+    NormalizeIntSetting(g_drawDistance, 100, 0, 500, "DrawDistance");
     NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
     NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
     NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
@@ -485,16 +431,8 @@ ON_ALL_MODS_LOAD()
     if(gtasaHandle)
     {
         g_nativeLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer15ms_lodDistScaleE");
-        g_nativeLowLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer18ms_lowLodDistScaleE");
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
-
-        uintptr_t scanWorld = aml->GetSym(gtasaHandle, "_ZN9CRenderer8ScanWorldEv");
-        if(scanWorld && aml->Hook((void*)scanWorld, (void*)HookRendererScanWorld,
-                                  (void**)&g_originalScanWorld))
-            BoosterLog("CRenderer::ScanWorld hook installed");
-        else
-            BoosterLog("CRenderer::ScanWorld hook unavailable; LOD Distance cannot be applied");
 
 #ifdef AML32
         const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;
@@ -521,15 +459,12 @@ ON_ALL_MODS_LOAD()
 #endif
     }
 
-    BoosterLog("Renderer symbols: lod=%s lowLod=%s farClip=%s drawLod=%s ScanWorldHook=%s",
+    BoosterLog("Renderer symbols: lod=%s farClip=%s drawLod=%s",
         g_nativeLodDistScale ? "OK" : "missing",
-        g_nativeLowLodDistScale ? "OK" : "missing",
         g_nativeFarClipPlane ? "OK" : "missing",
-        g_nativeDrawLodDistance ? "OK" : "missing",
-        g_originalScanWorld ? "OK" : "missing");
+        g_nativeDrawLodDistance ? "OK" : "missing");
 
-    ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 250);
-    ApplyLodDistance(g_lodDistance ? g_lodDistance->GetInt() : 100);
+    ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 100);
 
     ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");
     if(!sautils)
