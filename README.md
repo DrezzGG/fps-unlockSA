@@ -10,10 +10,10 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 |---|---|---|
 | Framerate | 20–240 FPS | Implemented: applies the native frame-limit patch |
 | VSync | Off / On | Implemented: applies the selected mode through `eglSwapInterval` |
-| LOD Scale | 0–250% | Implemented: writes the native low-LOD distance scale; device validation pending |
+| LOD Distance | 0–100% | Implemented: writes the native low-LOD distance scale; device validation pending |
 | Fix Physics High FPS | Off / On | Setting UI and config storage only; game-side fix pending |
 | PostFx | Off / Low / Medium / High | Setting UI and config storage only; engine-side patch pending |
-| Draw Distance | 0–250% | Implemented: updates native renderer LOD/far-clip distance globals; device validation pending |
+| Draw Distance | 0–100% | Implemented: updates native renderer LOD/far-clip distance globals; device validation pending |
 | Shadow Quality | Off / Low / High | Setting UI and config storage only; engine-side patch pending |
 | Frame Pacing | Off / On | Setting UI and config storage only; frame-pacing implementation pending |
 | Fast Render Thread | Off / On | Setting UI and config storage only; thread behavior pending |
@@ -21,7 +21,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 | Reflection Distance | 0–100% | Setting UI and config storage only; reflection patch pending |
 | Shadow | Default / Player Only | Setting UI and config storage only; shadow patch pending |
 
-**Framerate**, **VSync**, **Draw Distance**, and **LOD Scale** now have runtime code. Draw Distance and LOD Scale resolve native renderer globals by symbol name; their behavior still needs in-game validation. The other settings are saved and restored, but do not yet change the game's rendering or physics behavior.
+**Framerate**, **VSync**, **Draw Distance**, and **LOD Distance** now have runtime code. Draw Distance and LOD Distance resolve native renderer globals by symbol name; their behavior still needs in-game validation. The other settings are saved and restored, but do not yet change the game's rendering or physics behavior.
 
 ### Framerate and VSync
 
@@ -68,8 +68,8 @@ Framerate=120
 ; VSync: 0 = Off, 1 = On
 VSync=0
 
-; LOD Scale: 0-250 (%)
-LODScale=100
+; LOD Distance: 0-100 (%)
+LODDistance=100
 
 ; Fix Physics High FPS: 0 = Off, 1 = On
 FixPhysicsHighFPS=0
@@ -77,7 +77,7 @@ FixPhysicsHighFPS=0
 ; PostFx: 0 = Off, 1 = Low, 2 = Medium, 3 = High
 PostFx=2
 
-; Draw Distance: 0-250 (%)
+; Draw Distance: 0-100 (%)
 DrawDistance=100
 
 ; Shadow Quality: 0 = Off, 1 = Low, 2 = High
@@ -105,7 +105,7 @@ On startup, numeric settings are strictly parsed and normalized to their support
 
 - The Framerate patch uses the known GTA SA 2.00 ARM32 and 2.10 ARM64 frame-limit locations.
 - Draw Distance updates `CRenderer::ms_lodDistScale`, `CRenderer::ms_fFarClipPlane`, and `CDraw::ms_fLODDistance` when those symbols are available. Its minimum value keeps a small non-zero far clip to avoid an invalid camera range.
-- LOD Scale updates `CRenderer::ms_lowLodDistScale`, independently from the overall Draw Distance setting.
+- LOD Distance updates `CRenderer::ms_lowLodDistScale`, independently from the overall Draw Distance setting.
 - SAUtils 1.4 does not expose a public API to remove the game's built-in Display → Draw Distance row. Hiding that native row requires a separate GTA menu hook and is not included yet.
 - The SAUtils tab uses the built-in GTA SA `menu_display` texture for its icon, rather than the generic `menu_mainsettings` gear icon.
 - If another mod writes to the same native frame-limit locations, the last applied patch may take effect.
