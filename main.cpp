@@ -25,7 +25,7 @@ END_DEPLIST()
 
 static ConfigEntry* g_framerate = nullptr;
 static ConfigEntry* g_vsync = nullptr;
-static ConfigEntry* g_lodTextureDistance = nullptr;
+static ConfigEntry* g_lodDistance = nullptr;
 static ConfigEntry* g_fixPhysics = nullptr;
 static ConfigEntry* g_postFx = nullptr;
 static ConfigEntry* g_drawDistance = nullptr;
@@ -49,6 +49,40 @@ static float* g_nativeFarClipPlane = nullptr;
 static float* g_nativeDrawLodDistance = nullptr;
 
 static FILE* g_boosterLogFile = nullptr;
+
+using RwTextureGetBoolFn = int (*)();
+using RwTextureSetBoolFn = int (*)(int);
+static RwTextureGetBoolFn g_getMipmapping = nullptr;
+static RwTextureGetBoolFn g_getAutoMipmapping = nullptr;
+static RwTextureSetBoolFn g_setMipmapping = nullptr;
+static RwTextureSetBoolFn g_setAutoMipmapping = nullptr;
+
+static void DiagnoseNativeLodTexture(void* gtasaHandle)
+{
+    if(!gtasaHandle)
+    {
+        BoosterLog("LOD-DIAG: libGTASA handle unavailable");
+        return;
+    }
+
+    g_getMipmapping = (RwTextureGetBoolFn)dlsym(gtasaHandle, "RwTextureGetMipmapping");
+    g_getAutoMipmapping = (RwTextureGetBoolFn)dlsym(gtasaHandle, "RwTextureGetAutoMipmapping");
+    g_setMipmapping = (RwTextureSetBoolFn)dlsym(gtasaHandle, "RwTextureSetMipmapping");
+    g_setAutoMipmapping = (RwTextureSetBoolFn)dlsym(gtasaHandle, "RwTextureSetAutoMipmapping");
+
+    BoosterLog("LOD-DIAG: RwTextureGetMipmapping=%s RwTextureGetAutoMipmapping=%s",
+        g_getMipmapping ? "FOUND" : "MISSING",
+        g_getAutoMipmapping ? "FOUND" : "MISSING");
+    BoosterLog("LOD-DIAG: RwTextureSetMipmapping=%s RwTextureSetAutoMipmapping=%s (diagnostic only; setters NOT called)",
+        g_setMipmapping ? "FOUND" : "MISSING",
+        g_setAutoMipmapping ? "FOUND" : "MISSING");
+
+    if(g_getMipmapping && g_getAutoMipmapping)
+        BoosterLog("LOD-DIAG: current mipmapping=%d autoMipmapping=%d",
+            g_getMipmapping(), g_getAutoMipmapping());
+
+    BoosterLog("LOD-DIAG: global mip toggles expose only ON/OFF; no numeric texture mip-distance API confirmed");
+}
 
 static void OpenBoosterLog()
 {
@@ -88,7 +122,7 @@ static void* g_mainCamera = nullptr;
 
 static float GetDesiredFarClipPlane()
 {
-    int percent = g_drawDistance ? g_drawDistance->GetInt() : 100;
+    int percent = g_drawDistance ? g_drawDistance->GetInt() : 0;
     if(percent < 0) percent = 0;
     if(percent > 500) percent = 500;
     float distance = 30000.0f * ((float)percent / 100.0f);
@@ -252,15 +286,15 @@ static void OnDrawDistanceChanged(int oldValue, int newValue, void* data)
     }
 }
 
-static void OnLodTextureDistanceChanged(int oldValue, int newValue, void* data)
+static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
     (void)data;
-    newValue = ClampValue(newValue, 0, 100);
-    if(!g_lodTextureDistance) return;
-    g_lodTextureDistance->SetInt(newValue);
+    newValue = ClampValue(newValue, 50, 150);
+    if(!g_lodDistance) return;
+    g_lodDistance->SetInt(newValue);
     cfg->Save();
-    BoosterLog("LOD Texture Distance setting saved: %d%% (native texture-distance control pending)", newValue);
+    BoosterLog("LOD Distance setting saved: %d%% (native texture-distance diagnosis active)", newValue);
 }
 
 static void SaveEntry(ConfigEntry* entry, int value, const char* label)
@@ -336,9 +370,9 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_vsync ? g_vsync->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_vsync);
 
-    sautils->AddSliderItem(g_boosterTab, "LOD Texture Distance",
-        g_lodTextureDistance ? g_lodTextureDistance->GetInt() : 100,
-        0, 100, OnLodTextureDistanceChanged, OnPercentDraw, nullptr);
+    sautils->AddSliderItem(g_boosterTab, "LOD Distance",
+        g_lodDistance ? g_lodDistance->GetInt() : 100,
+        50, 150, OnLodDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Fix Physics High FPS",
         g_fixPhysics ? g_fixPhysics->GetInt() : 0, 0, 1,
@@ -349,7 +383,7 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         kPostFx, OnGenericSettingChanged, g_postFx);
 
     sautils->AddSliderItem(g_boosterTab, "Draw Distance",
-        g_drawDistance ? g_drawDistance->GetInt() : 100,
+        g_drawDistance ? g_drawDistance->GetInt() : 0,
         0, 500, OnDrawDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Shadow Quality",
@@ -390,10 +424,10 @@ ON_MOD_LOAD()
     g_vsync = cfg->Bind("VSync", 0, "General");
     // Migrate older "unlimited" values to a real numeric FPS cap.
     StoreFramerateSetting(ReadFramerateSetting());
-    g_lodTextureDistance = cfg->Bind("LODTextureDistance", 100, "General");
+    g_lodDistance = cfg->Bind("LODDistance", 100, "General");
     g_fixPhysics = cfg->Bind("FixPhysicsHighFPS", 0, "General");
     g_postFx = cfg->Bind("PostFx", 2, "General");
-    g_drawDistance = cfg->Bind("DrawDistance", 100, "General");
+    g_drawDistance = cfg->Bind("DrawDistance", 0, "General");
     g_shadowQuality = cfg->Bind("ShadowQuality", 2, "General");
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
     g_fastRenderThread = cfg->Bind("FastRenderThread", 0, "General");
@@ -402,10 +436,10 @@ ON_MOD_LOAD()
     g_shadowMode = cfg->Bind("ShadowMode", 0, "General");
 
     NormalizeIntSetting(g_vsync, 0, 0, 1, "VSync");
-    NormalizeIntSetting(g_lodTextureDistance, 100, 0, 100, "LODTextureDistance");
+    NormalizeIntSetting(g_lodDistance, 100, 50, 150, "LODDistance");
     NormalizeIntSetting(g_fixPhysics, 0, 0, 1, "FixPhysicsHighFPS");
     NormalizeIntSetting(g_postFx, 2, 0, 3, "PostFx");
-    NormalizeIntSetting(g_drawDistance, 100, 0, 500, "DrawDistance");
+    NormalizeIntSetting(g_drawDistance, 0, 0, 500, "DrawDistance");
     NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
     NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
     NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
@@ -464,7 +498,11 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane ? "OK" : "missing",
         g_nativeDrawLodDistance ? "OK" : "missing");
 
-    ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 100);
+    DiagnoseNativeLodTexture(gtasaHandle);
+    BoosterLog("LOD-DIAG: configured LOD Distance=%d%% (range 50-150)",
+        g_lodDistance ? g_lodDistance->GetInt() : 100);
+
+    ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 0);
 
     ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");
     if(!sautils)
