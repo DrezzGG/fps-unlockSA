@@ -56,7 +56,9 @@ static void* g_mainCamera = nullptr;
 
 static float GetDesiredFarClipPlane()
 {
-    int percent = g_drawDistance ? ClampValue(g_drawDistance->GetInt(), 0, 250) : 100;
+    int percent = g_drawDistance ? g_drawDistance->GetInt() : 100;
+    if(percent < 0) percent = 0;
+    if(percent > 250) percent = 250;
     float distance = 30000.0f * ((float)percent / 100.0f);
     return distance < 1000.0f ? 1000.0f : distance;
 }
