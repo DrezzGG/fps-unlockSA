@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
+#include <sys/stat.h>
 
 #include "isautils.h"
 #include "config_validation.h"
@@ -47,6 +49,41 @@ static float* g_nativeLodDistScale = nullptr;
 static float* g_nativeLowLodDistScale = nullptr;
 static float* g_nativeFarClipPlane = nullptr;
 static float* g_nativeDrawLodDistance = nullptr;
+
+using RendererScanWorldFn = void (*)();
+static RendererScanWorldFn g_originalScanWorld = nullptr;
+static FILE* g_boosterLogFile = nullptr;
+static int g_lastLoggedLodPercent = -1;
+
+static void OpenBoosterLog()
+{
+    const char* externalPath = "/sdcard/Android/data/com.rockstargames.gtasa/files/drezz-booster.log";
+    mkdir("/sdcard/Android/data/com.rockstargames.gtasa/files", 0771);
+    g_boosterLogFile = fopen(externalPath, "w");
+    if(!g_boosterLogFile)
+        g_boosterLogFile = fopen("/data/data/com.rockstargames.gtasa/files/drezz-booster.log", "w");
+    if(g_boosterLogFile)
+    {
+        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\\n");
+        fflush(g_boosterLogFile);
+    }
+}
+
+static void BoosterLog(const char* format, ...)
+{
+    char message[768];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(message, sizeof(message), format, args);
+    va_end(args);
+
+    if(g_boosterLogFile)
+    {
+        fprintf(g_boosterLogFile, "%s\\n", message);
+        fflush(g_boosterLogFile);
+    }
+    if(logger) logger->Info("%s", message);
+}
 
 using RwCameraSetFarClipPlaneFn = void* (*)(void*, float);
 using CameraCreateFn = void* (*)(uintptr_t, uintptr_t, int);
@@ -206,18 +243,50 @@ static bool ApplyDrawDistance(int percent)
     return applied;
 }
 
+static void HookRendererScanWorld()
+{
+    if(!g_originalScanWorld)
+        return;
+
+    float originalScale = 1.0f;
+    bool changed = false;
+    int percent = g_lodDistance ? ClampValue(g_lodDistance->GetInt(), 0, 100) : 100;
+    if(g_nativeLowLodDistScale)
+    {
+        // ConstructRenderList recalculates this native value every frame.
+        // ScanWorld is called immediately afterwards, while visibility tests
+        // consume it, so apply the user multiplier for this scan only.
+        originalScale = *g_nativeLowLodDistScale;
+        *g_nativeLowLodDistScale = originalScale * ((float)percent / 100.0f);
+        changed = true;
+
+        if(g_lastLoggedLodPercent != percent)
+        {
+            BoosterLog("LOD Distance runtime: setting=%d%% engineBase=%.3f effective=%.3f",
+                       percent, originalScale, *g_nativeLowLodDistScale);
+            g_lastLoggedLodPercent = percent;
+        }
+    }
+
+    g_originalScanWorld();
+
+    if(changed)
+        *g_nativeLowLodDistScale = originalScale;
+}
+
 static bool ApplyLodDistance(int percent)
 {
     percent = ClampValue(percent, 0, 100);
-    if(!g_nativeLowLodDistScale)
+    if(!g_nativeLowLodDistScale || !g_originalScanWorld)
     {
-        logger->Error("LOD Distance not applied: CRenderer::ms_lowLodDistScale unavailable");
+        BoosterLog("LOD Distance unavailable: lowLodScale=%s ScanWorldHook=%s",
+                   g_nativeLowLodDistScale ? "OK" : "missing",
+                   g_originalScanWorld ? "OK" : "missing");
         return false;
     }
 
-    *g_nativeLowLodDistScale = (float)percent / 100.0f;
-    logger->Info("LOD Distance applied: %d%% (scale %.2f)", percent,
-                 *g_nativeLowLodDistScale);
+    g_lastLoggedLodPercent = -1;
+    BoosterLog("LOD Distance configured: %d%%; multiplier is applied during each world scan", percent);
     return true;
 }
 
@@ -368,7 +437,9 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
 
 ON_MOD_LOAD()
 {
+    OpenBoosterLog();
     logger->SetTag("DrezzBooster");
+    BoosterLog("Drezz Booster started; diagnostic logging initialized");
 
     g_framerate = cfg->Bind("Framerate", "120", "General");
     g_vsync = cfg->Bind("VSync", 0, "General");
@@ -419,6 +490,13 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
 
+        uintptr_t scanWorld = aml->GetSym(gtasaHandle, "_ZN9CRenderer8ScanWorldEv");
+        if(scanWorld && aml->Hook((void*)scanWorld, (void*)HookRendererScanWorld,
+                                  (void**)&g_originalScanWorld))
+            BoosterLog("CRenderer::ScanWorld hook installed");
+        else
+            BoosterLog("CRenderer::ScanWorld hook unavailable; LOD Distance cannot be applied");
+
 #ifdef AML32
         const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;
         const uintptr_t cameraCreatePlt = g_gtasa + 0x675174;
@@ -444,11 +522,12 @@ ON_ALL_MODS_LOAD()
 #endif
     }
 
-    logger->Info("Renderer symbols: lod=%s lowLod=%s farClip=%s drawLod=%s",
+    BoosterLog("Renderer symbols: lod=%s lowLod=%s farClip=%s drawLod=%s ScanWorldHook=%s",
         g_nativeLodDistScale ? "OK" : "missing",
         g_nativeLowLodDistScale ? "OK" : "missing",
         g_nativeFarClipPlane ? "OK" : "missing",
-        g_nativeDrawLodDistance ? "OK" : "missing");
+        g_nativeDrawLodDistance ? "OK" : "missing",
+        g_originalScanWorld ? "OK" : "missing");
 
     ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 250);
     ApplyLodDistance(g_lodDistance ? g_lodDistance->GetInt() : 100);
