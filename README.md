@@ -10,7 +10,7 @@ The plugin creates a separate SAUtils tab named **Drezz Booster**. These control
 |---|---|---|
 | Framerate | 20–240 FPS | Implemented: applies the native frame-limit patch |
 | VSync | Off / On | Implemented: applies the selected mode through `eglSwapInterval` |
-| LOD Distance | 0–100% | Implemented: writes the native low-LOD distance scale; device validation pending |
+| LOD Distance | 0–100% | Implemented: applies a per-world-scan multiplier to the native big-building low-LOD distance scale; device validation pending |
 | Fix Physics High FPS | Off / On | Setting UI and config storage only; game-side fix pending |
 | PostFx | Off / Low / Medium / High | Setting UI and config storage only; engine-side patch pending |
 | Draw Distance | 0–350% | Implemented: updates native renderer LOD/far-clip distance globals; device validation pending |
@@ -105,7 +105,8 @@ On startup, numeric settings are strictly parsed and normalized to their support
 
 - The Framerate patch targets GTA SA 2.00 ARM32 and 2.10 ARM64.
 - Draw Distance (0–350%) updates `CRenderer::ms_lodDistScale`, `CRenderer::ms_fFarClipPlane`, and `CDraw::ms_fLODDistance` when those symbols are available. Its minimum value keeps a small non-zero far clip to avoid an invalid camera range.
-- LOD Distance (0–100%) updates `CRenderer::ms_lowLodDistScale`, independently from the overall Draw Distance setting.
+- LOD Distance (0–100%) hooks `CRenderer::ScanWorld()` and applies its multiplier after `ConstructRenderList()` calculates the engine's per-frame `CRenderer::ms_lowLodDistScale` value. This affects the big-building distance threshold used during world visibility scanning, independently from overall Draw Distance. Lower values make big buildings switch away from their higher-detail representation sooner; this is an LOD transition, not a post-process blur filter.
+- Diagnostic output is written to `/sdcard/Android/data/com.rockstargames.gtasa/files/drezz-booster.log` (with an internal app-files fallback if the external app directory is unavailable).
 - SAUtils 1.4 does not expose a public API to remove the game's built-in Display → Draw Distance row. Hiding that native row requires a separate GTA menu hook and is not included yet.
 - The SAUtils tab uses the built-in GTA SA `menu_display` texture for its icon, rather than the generic `menu_mainsettings` gear icon.
 - If another mod writes to the same native frame-limit locations, the last applied patch may take effect.
