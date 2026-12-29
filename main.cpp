@@ -64,7 +64,7 @@ static void OpenBoosterLog()
         g_boosterLogFile = fopen("/data/data/com.rockstargames.gtasa/files/drezz-booster.log", "w");
     if(g_boosterLogFile)
     {
-        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\\n");
+        fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\n");
         fflush(g_boosterLogFile);
     }
 }
@@ -79,7 +79,7 @@ static void BoosterLog(const char* format, ...)
 
     if(g_boosterLogFile)
     {
-        fprintf(g_boosterLogFile, "%s\\n", message);
+        fprintf(g_boosterLogFile, "%s\n", message);
         fflush(g_boosterLogFile);
     }
     if(logger) logger->Info("%s", message);
