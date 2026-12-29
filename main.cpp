@@ -81,6 +81,8 @@ static void DiagnoseTextureLodBias()
     g_textureLodBiasDiagnosed = true;
     GlGetStringFn getString = (GlGetStringFn)eglGetProcAddress("glGetString");
     GlTexEnvfFn texEnvf = (GlTexEnvfFn)eglGetProcAddress("glTexEnvf");
+    if(!getString) getString = (GlGetStringFn)dlsym(RTLD_DEFAULT, "glGetString");
+    if(!texEnvf) texEnvf = (GlTexEnvfFn)dlsym(RTLD_DEFAULT, "glTexEnvf");
     if(!getString)
     {
         BoosterLog("LOD-DIAG: glGetString unavailable; active GLES context could not be inspected");
