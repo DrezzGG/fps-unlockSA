@@ -51,38 +51,57 @@ static float* g_nativeDrawLodDistance = nullptr;
 static FILE* g_boosterLogFile = nullptr;
 static void BoosterLog(const char* format, ...);
 
-using RwTextureGetBoolFn = int (*)();
-using RwTextureSetBoolFn = int (*)(int);
-static RwTextureGetBoolFn g_getMipmapping = nullptr;
-static RwTextureGetBoolFn g_getAutoMipmapping = nullptr;
-static RwTextureSetBoolFn g_setMipmapping = nullptr;
-static RwTextureSetBoolFn g_setAutoMipmapping = nullptr;
+using GlGetStringFn = const unsigned char* (*)(unsigned int);
+using GlTexEnvfFn = void (*)(unsigned int, unsigned int, float);
+static bool g_textureLodBiasDiagnosed = false;
 
-static void DiagnoseNativeLodTexture(void* gtasaHandle)
+static bool HasGlExtension(const char* extensions, const char* wanted)
 {
-    if(!gtasaHandle)
+    if(!extensions || !wanted || !wanted[0]) return false;
+    const size_t wantedLength = strlen(wanted);
+    const char* current = extensions;
+    while((current = strstr(current, wanted)) != nullptr)
     {
-        BoosterLog("LOD-DIAG: libGTASA handle unavailable");
+        const bool leftBoundary = current == extensions || current[-1] == ' ';
+        const char right = current[wantedLength];
+        const bool rightBoundary = right == '\\0' || right == ' ';
+        if(leftBoundary && rightBoundary) return true;
+        current += wantedLength;
+    }
+    return false;
+}
+
+// GLES exposes texture LOD bias through GL_EXT_texture_lod_bias on supported
+// drivers. Inspect the active context first; do not change GL state here.
+static void DiagnoseTextureLodBias()
+{
+    if(g_textureLodBiasDiagnosed || eglGetCurrentContext() == EGL_NO_CONTEXT)
+        return;
+
+    g_textureLodBiasDiagnosed = true;
+    GlGetStringFn getString = (GlGetStringFn)eglGetProcAddress("glGetString");
+    GlTexEnvfFn texEnvf = (GlTexEnvfFn)eglGetProcAddress("glTexEnvf");
+    if(!getString)
+    {
+        BoosterLog("LOD-DIAG: glGetString unavailable; active GLES context could not be inspected");
         return;
     }
 
-    g_getMipmapping = (RwTextureGetBoolFn)dlsym(gtasaHandle, "RwTextureGetMipmapping");
-    g_getAutoMipmapping = (RwTextureGetBoolFn)dlsym(gtasaHandle, "RwTextureGetAutoMipmapping");
-    g_setMipmapping = (RwTextureSetBoolFn)dlsym(gtasaHandle, "RwTextureSetMipmapping");
-    g_setAutoMipmapping = (RwTextureSetBoolFn)dlsym(gtasaHandle, "RwTextureSetAutoMipmapping");
+    const char* version = (const char*)getString(0x1F02);   // GL_VERSION
+    const char* renderer = (const char*)getString(0x1F01);  // GL_RENDERER
+    const char* extensions = (const char*)getString(0x1F03); // GL_EXTENSIONS
+    const bool lodBias = HasGlExtension(extensions, "GL_EXT_texture_lod_bias");
 
-    BoosterLog("LOD-DIAG: RwTextureGetMipmapping=%s RwTextureGetAutoMipmapping=%s",
-        g_getMipmapping ? "FOUND" : "MISSING",
-        g_getAutoMipmapping ? "FOUND" : "MISSING");
-    BoosterLog("LOD-DIAG: RwTextureSetMipmapping=%s RwTextureSetAutoMipmapping=%s (diagnostic only; setters NOT called)",
-        g_setMipmapping ? "FOUND" : "MISSING",
-        g_setAutoMipmapping ? "FOUND" : "MISSING");
+    BoosterLog("LOD-DIAG: GLES version=%s renderer=%s",
+        version ? version : "unknown", renderer ? renderer : "unknown");
+    BoosterLog("LOD-DIAG: GL_EXT_texture_lod_bias=%s glTexEnvf=%s",
+        lodBias ? "SUPPORTED" : "NOT SUPPORTED",
+        texEnvf ? "FOUND" : "MISSING");
 
-    if(g_getMipmapping && g_getAutoMipmapping)
-        BoosterLog("LOD-DIAG: current mipmapping=%d autoMipmapping=%d",
-            g_getMipmapping(), g_getAutoMipmapping());
-
-    BoosterLog("LOD-DIAG: global mip toggles expose only ON/OFF; no numeric texture mip-distance API confirmed");
+    if(lodBias && texEnvf)
+        BoosterLog("LOD-DIAG: texture LOD-bias path is available for further validation; no GL state changed");
+    else
+        BoosterLog("LOD-DIAG: texture LOD-bias path is not confirmed on this active GLES context");
 }
 
 static void OpenBoosterLog()
@@ -312,7 +331,7 @@ static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
     if(!g_lodDistance) return;
     g_lodDistance->SetInt(newValue);
     cfg->Save();
-    BoosterLog("LOD Distance setting saved: %d%% (native texture-distance diagnosis active)", newValue);
+    BoosterLog("LOD Distance setting saved: %d%% (GLES texture LOD-bias diagnosis active)", newValue);
 }
 
 static void SaveEntry(ConfigEntry* entry, int value, const char* label)
@@ -357,6 +376,9 @@ static void OnGenericSettingChanged(int oldValue, int newValue, void* data)
 
 DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 {
+    // Inspect the real GLES context once it is current. This is diagnostic only.
+    DiagnoseTextureLodBias();
+
     // Apply the selected VSync mode whenever the surface or setting changes.
     static EGLSurface configuredSurface = EGL_NO_SURFACE;
     static int configuredVSync = -1;
@@ -516,7 +538,6 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane ? "OK" : "missing",
         g_nativeDrawLodDistance ? "OK" : "missing");
 
-    DiagnoseNativeLodTexture(gtasaHandle);
     BoosterLog("LOD-DIAG: configured LOD Distance=%d%% (range 50-150)",
         g_lodDistance ? g_lodDistance->GetInt() : 100);
 
