@@ -224,14 +224,22 @@ static void ResolveFPSCounterFont()
     g_fontPrintString = (FontPrintStringFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont11PrintStringEffPt");
     g_fontRenderBuffer = (FontRenderBufferFn)aml->GetSym(g_gtasaHandle, "_ZN5CFont16RenderFontBufferEv");
 
+    // Only the five core calls are required to print text. The remaining
+    // CFont state setters are optional and must not disable the whole counter.
     g_fpsFontReady = g_fontSetStyle && g_fontSetScale && g_fontSetColor &&
-        g_fontSetOrientation && g_fontSetProportional && g_fontSetBackground &&
-        g_fontSetWrapX && g_fontSetEdge && g_fontPrintString && g_fontRenderBuffer;
+        g_fontPrintString && g_fontRenderBuffer;
+
+    logger->Info("FPS font symbols: style=%d scale=%d color=%d align=%d proportional=%d background=%d wrap=%d edge=%d print=%d render=%d",
+        g_fontSetStyle != nullptr, g_fontSetScale != nullptr, g_fontSetColor != nullptr,
+        g_fontSetOrientation != nullptr, g_fontSetProportional != nullptr,
+        g_fontSetBackground != nullptr, g_fontSetWrapX != nullptr,
+        g_fontSetEdge != nullptr, g_fontPrintString != nullptr,
+        g_fontRenderBuffer != nullptr);
 
     if(g_fpsFontReady)
-        logger->Info("FPS Counter font symbols resolved");
+        logger->Info("FPS Counter core font symbols resolved");
     else
-        logger->Error("FPS Counter unavailable: one or more CFont symbols were not found");
+        logger->Error("FPS Counter unavailable: required CFont core symbol missing");
 }
 
 // Called after the game's effects render. Draw before HUD so the counter stays
@@ -241,6 +249,13 @@ static void DrawFPSCounter(void* data)
     if(!g_fpsCounter || g_fpsCounter->GetInt() == 0 ||
        !g_sautils || !g_fpsFontReady)
         return;
+
+    static bool callbackLogged = false;
+    if(!callbackLogged)
+    {
+        logger->Info("FPS Counter render callback reached");
+        callbackLogged = true;
+    }
 
     const float fps = g_sautils->GetCurrentFPS();
     if(!(fps >= 0.0f && fps <= 999.9f))
@@ -258,11 +273,11 @@ static void DrawFPSCounter(void* data)
     g_fontSetStyle(1);              // FO_FONT_STYLE_STANDARD
     g_fontSetScale(0.65f);
     g_fontSetColor(white);
-    g_fontSetOrientation(1);        // ALIGN_LEFT
-    g_fontSetProportional(1);
-    g_fontSetBackground(0, 0);
-    g_fontSetWrapX(640.0f);
-    g_fontSetEdge(1);
+    if(g_fontSetOrientation) g_fontSetOrientation(1); // ALIGN_LEFT
+    if(g_fontSetProportional) g_fontSetProportional(1);
+    if(g_fontSetBackground) g_fontSetBackground(0, 0);
+    if(g_fontSetWrapX) g_fontSetWrapX(640.0f);
+    if(g_fontSetEdge) g_fontSetEdge(1);
     g_fontPrintString(10.0f, 10.0f, text);
     g_fontRenderBuffer();
 }
