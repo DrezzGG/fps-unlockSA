@@ -78,7 +78,7 @@ FixPhysicsHighFPS=0
 PostFx=2
 
 ; Draw Distance: 0-300 (%)
-DrawDistance=100
+DrawDistance=250
 
 ; Shadow Quality: 0 = Off, 1 = Low, 2 = High
 ShadowQuality=2
@@ -103,7 +103,7 @@ On startup, numeric settings are strictly parsed and normalized to their support
 
 ## Technical notes
 
-- The Framerate patch uses the known GTA SA 2.00 ARM32 and 2.10 ARM64 frame-limit locations.
+- The Framerate patch targets GTA SA 2.00 ARM32 and 2.10 ARM64.
 - Draw Distance (0–300%) updates `CRenderer::ms_lodDistScale`, `CRenderer::ms_fFarClipPlane`, and `CDraw::ms_fLODDistance` when those symbols are available. Its minimum value keeps a small non-zero far clip to avoid an invalid camera range.
 - LOD Distance (0–100%) updates `CRenderer::ms_lowLodDistScale`, independently from the overall Draw Distance setting.
 - SAUtils 1.4 does not expose a public API to remove the game's built-in Display → Draw Distance row. Hiding that native row requires a separate GTA menu hook and is not included yet.
