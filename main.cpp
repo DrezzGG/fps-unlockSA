@@ -385,7 +385,7 @@ ON_ALL_MODS_LOAD()
         g_nativeLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer15ms_lodDistScaleE");
         g_nativeLowLodDistScale = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer18ms_lowLodDistScaleE");
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
-        g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw13ms_fLODDistanceE");
+        g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
     }
 
     logger->Info("Renderer symbols: lod=%s lowLod=%s farClip=%s drawLod=%s",
