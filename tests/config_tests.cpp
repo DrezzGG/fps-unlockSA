@@ -40,5 +40,15 @@ int main()
     assert(booster::ScaleShadowDimension(0, 50) == 0);
     assert(booster::ScaleShadowDimension(-1, 50) == -1);
 
+    // The hook argument is an exponent, not a pixel dimension.
+    assert(booster::ScaleShadowResolutionPower(9, 100) == 9);
+    assert(booster::ScaleShadowResolutionPower(9, 75) == 8);
+    assert(booster::ScaleShadowResolutionPower(9, 50) == 8);
+    assert(booster::ScaleShadowResolutionPower(9, 25) == 7);
+    assert(booster::ScaleShadowResolutionPower(9, 0) == 6);
+    assert(booster::ScaleShadowResolutionPower(6, 0) == 6);
+    assert(booster::ScaleShadowResolutionPower(5, 25) == 5);
+    assert(booster::ScaleShadowResolutionPower(21, 25) == 21);
+
     return 0;
 }

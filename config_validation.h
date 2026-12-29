@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 namespace booster
@@ -49,6 +50,25 @@ inline int ScaleShadowDimension(int dimension, int percent)
         (static_cast<long long>(dimension) * percent + 50) / 100;
     return scaled < 64 ? 64 : static_cast<int>(scaled);
 }
+
+// CShadowCamera::Create takes a base-2 resolution exponent (9 = 512x512).
+// Reduce the exponent instead of mutating an allocated RenderWare raster;
+// keep auxiliary/small shadow rasters and the camera projection untouched.
+inline int ScaleShadowResolutionPower(int power, int percent)
+{
+    if(power < 6 || power > 20) return power;
+    percent = ClampInt(percent, 0, 100);
+    if(percent >= 100) return power;
+
+    const int64_t originalPixels = static_cast<int64_t>(1) << power;
+    const int64_t targetPixels = originalPixels * percent / 100;
+    int scaledPower = power;
+    while(scaledPower > 6 &&
+          (static_cast<int64_t>(1) << scaledPower) > targetPixels)
+        --scaledPower;
+    return scaledPower;
+}
+
 }
 
 #endif

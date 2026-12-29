@@ -30,6 +30,7 @@ static ConfigEntry* g_fixPhysics = nullptr;
 static ConfigEntry* g_postFx = nullptr;
 static ConfigEntry* g_drawDistance = nullptr;
 static ConfigEntry* g_shadowQuality = nullptr;
+static ConfigEntry* g_shadowPixelScale = nullptr;
 static ConfigEntry* g_framePacing = nullptr;
 static ConfigEntry* g_fastRenderThread = nullptr;
 static ConfigEntry* g_reflectionVehicle = nullptr;
@@ -100,8 +101,10 @@ static void BoosterLog(const char* format, ...)
 
 using RwCameraSetFarClipPlaneFn = void* (*)(void*, float);
 using CameraCreateFn = void* (*)(uintptr_t, uintptr_t, int);
+using ShadowCameraCreateFn = void* (*)(void*, int);
 static RwCameraSetFarClipPlaneFn g_originalRwCameraSetFarClipPlane = nullptr;
 static CameraCreateFn g_originalCameraCreate = nullptr;
+static ShadowCameraCreateFn g_originalShadowCameraCreate = nullptr;
 static void* g_mainCamera = nullptr;
 
 static float GetDesiredFarClipPlane()
@@ -293,6 +296,29 @@ static void OnLodDistanceChanged(int oldValue, int newValue, void* data)
 }
 
 
+static int GetShadowPixelQuality()
+{
+    return g_shadowPixelScale
+        ? ClampValue(g_shadowPixelScale->GetInt(), 0, 100) : 100;
+}
+
+static void* HookShadowCameraCreate(void* shadowCamera, int resolutionPower)
+{
+    if(!g_originalShadowCameraCreate) return nullptr;
+
+    const int percent = GetShadowPixelQuality();
+    const int scaledPower = booster::ScaleShadowResolutionPower(resolutionPower, percent);
+    if(scaledPower != resolutionPower)
+    {
+        const int nativePixels = 1 << resolutionPower;
+        const int scaledPixels = 1 << scaledPower;
+        BoosterLog("Shadow Pixel Quality: %d%% (power %d -> %d; %dx%d -> %dx%d)",
+                   percent, resolutionPower, scaledPower,
+                   nativePixels, nativePixels, scaledPixels, scaledPixels);
+    }
+    return g_originalShadowCameraCreate(shadowCamera, scaledPower);
+}
+
 static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
 {
     (void)oldValue;
@@ -302,7 +328,7 @@ static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
 
     g_shadowPixelScale->SetInt(newValue);
     cfg->Save();
-    BoosterLog("Shadow Pixel Scale saved: %d%%; applies to shadow rasters created after this setting is loaded",
+    BoosterLog("Shadow Pixel Quality saved: %d%%; restart GTA SA to recreate shadow maps",
                newValue);
 }
 
@@ -395,6 +421,10 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_drawDistance ? g_drawDistance->GetInt() : 0,
         0, 500, OnDrawDistanceChanged, OnPercentDraw, nullptr);
 
+    sautils->AddSliderItem(g_boosterTab, "Shadow Pixel Quality",
+        g_shadowPixelScale ? g_shadowPixelScale->GetInt() : 100,
+        0, 100, OnShadowPixelScaleChanged, OnPercentDraw, nullptr);
+
     sautils->AddClickableItem(g_boosterTab, "Shadow Quality",
         g_shadowQuality ? g_shadowQuality->GetInt() : 2, 0, 2,
         kShadowQuality, OnGenericSettingChanged, g_shadowQuality);
@@ -438,6 +468,7 @@ ON_MOD_LOAD()
     g_postFx = cfg->Bind("PostFx", 2, "General");
     g_drawDistance = cfg->Bind("DrawDistance", 0, "General");
     g_shadowQuality = cfg->Bind("ShadowQuality", 2, "General");
+    g_shadowPixelScale = cfg->Bind("ShadowPixelScale", 100, "General");
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
     g_fastRenderThread = cfg->Bind("FastRenderThread", 0, "General");
     g_reflectionVehicle = cfg->Bind("ReflectionVehicle", 0, "General");
@@ -450,6 +481,7 @@ ON_MOD_LOAD()
     NormalizeIntSetting(g_postFx, 2, 0, 3, "PostFx");
     NormalizeIntSetting(g_drawDistance, 0, 0, 500, "DrawDistance");
     NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
+    NormalizeIntSetting(g_shadowPixelScale, 100, 0, 100, "ShadowPixelScale");
     NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
     NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
     NormalizeIntSetting(g_reflectionVehicle, 0, 0, 2, "ReflectionVehicle");
@@ -477,7 +509,14 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane = (float*)aml->GetSym(gtasaHandle, "_ZN9CRenderer16ms_fFarClipPlaneE");
         g_nativeDrawLodDistance = (float*)aml->GetSym(gtasaHandle, "_ZN5CDraw15ms_fLODDistanceE");
 
-        BoosterLog("Shadow Pixel Scale disabled: direct RenderWare raster resizing caused startup crashes");
+        const uintptr_t shadowCameraCreate =
+            aml->GetSym(gtasaHandle, "_ZN13CShadowCamera6CreateEi");
+        if(shadowCameraCreate && aml->Hook((void*)shadowCameraCreate,
+                (void*)HookShadowCameraCreate,
+                (void**)&g_originalShadowCameraCreate))
+            BoosterLog("CShadowCamera::Create hook installed; Shadow Pixel Quality active");
+        else
+            BoosterLog("Shadow Pixel Quality unavailable: CShadowCamera::Create hook failed");
 
 #ifdef AML32
         const uintptr_t rwFarClipPlt = g_gtasa + 0x6740CC;
