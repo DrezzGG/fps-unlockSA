@@ -87,9 +87,9 @@ static void DiagnoseNativeLodTexture(void* gtasaHandle)
 
 static void OpenBoosterLog()
 {
-    // Ask AML for the actual game directory. This avoids assuming whether
-    // the player's installation uses the regular or android_unprotected layout.
-    const char* gameDirectory = aml ? aml->GetAndroidDataRootPath() : nullptr;
+    // Match Ginput's log location: AML's Android data path points to the
+    // game's files directory (for example, com.rockstargamez.gtasa/files).
+    const char* gameDirectory = aml ? aml->GetAndroidDataPath() : nullptr;
     if(!gameDirectory || !gameDirectory[0])
     {
         if(logger) logger->Error("AML did not provide the GTA SA game directory");
