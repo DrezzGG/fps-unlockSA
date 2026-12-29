@@ -87,50 +87,33 @@ static void DiagnoseNativeLodTexture(void* gtasaHandle)
 
 static void OpenBoosterLog()
 {
-    // AML returns the game's .../files directory. Remove that final
-    // component so the diagnostic log is stored in the game directory
-    // itself: Android/data/com.rockstargames.gtasa/drezz-booster.log
-    const char* androidDataPath = aml ? aml->GetAndroidDataPath() : nullptr;
-    if(!androidDataPath || !androidDataPath[0])
+    // Ask AML for the actual game directory. This avoids assuming whether
+    // the player's installation uses the regular or android_unprotected layout.
+    const char* gameDirectory = aml ? aml->GetAndroidDataRootPath() : nullptr;
+    if(!gameDirectory || !gameDirectory[0])
     {
-        if(logger) logger->Error("Could not resolve GTA SA game directory for drezz-booster.log");
+        if(logger) logger->Error("AML did not provide the GTA SA game directory");
         return;
     }
 
     char logPath[512];
-    size_t pathLength = strlen(androidDataPath);
-    while(pathLength > 0 && androidDataPath[pathLength - 1] == '/')
-        --pathLength;
-
-    static const char filesSuffix[] = "/files";
-    const size_t suffixLength = sizeof(filesSuffix) - 1;
-    if(pathLength < suffixLength ||
-       strncmp(androidDataPath + pathLength - suffixLength, filesSuffix, suffixLength) != 0)
+    int pathLength = snprintf(logPath, sizeof(logPath),
+                              "%sdrezz-booster.log", gameDirectory);
+    if(pathLength <= 0 || (size_t)pathLength >= sizeof(logPath))
     {
-        if(logger) logger->Error("AML Android data path does not end in /files; refusing incorrect log location");
+        if(logger) logger->Error("GTA SA game directory path is invalid or too long");
         return;
     }
-
-    size_t gameDirLength = pathLength - suffixLength;
-    if(gameDirLength + sizeof("/drezz-booster.log") > sizeof(logPath))
-    {
-        if(logger) logger->Error("GTA SA game directory path is too long for drezz-booster.log");
-        return;
-    }
-
-    memcpy(logPath, androidDataPath, gameDirLength);
-    logPath[gameDirLength] = '\\0';
-    strncat(logPath, "/drezz-booster.log", sizeof(logPath) - strlen(logPath) - 1);
 
     g_boosterLogFile = fopen(logPath, "w");
     if(g_boosterLogFile)
     {
         fprintf(g_boosterLogFile, "Drezz Booster diagnostic log\\n");
         fflush(g_boosterLogFile);
-        if(logger) logger->Info("Diagnostic log opened: %s", logPath);
+        if(logger) logger->Info("Diagnostic log opened in game directory");
     }
     else if(logger)
-        logger->Error("Could not create diagnostic log at %s", logPath);
+        logger->Error("Could not create drezz-booster.log in AML game directory");
 }
 
 static void BoosterLog(const char* format, ...)
