@@ -52,7 +52,7 @@ struct BoosterRGBA
 
 using FontSetStyleFn = void (*)(uint8_t);
 using FontSetScaleFn = void (*)(float);
-using FontSetColorFn = void (*)(const BoosterRGBA&);
+using FontSetColorFn = void (*)(BoosterRGBA);
 using FontSetOrientationFn = void (*)(uint8_t);
 using FontSetProportionalFn = void (*)(uint8_t);
 using FontSetBackgroundFn = void (*)(uint8_t, uint8_t);
@@ -246,16 +246,19 @@ static void ResolveFPSCounterFont()
 // behind native HUD elements instead of covering important game indicators.
 static void DrawFPSCounter(void* data)
 {
-    if(!g_fpsCounter || g_fpsCounter->GetInt() == 0 ||
-       !g_sautils || !g_fpsFontReady)
-        return;
-
     static bool callbackLogged = false;
     if(!callbackLogged)
     {
-        logger->Info("FPS Counter render callback reached");
+        logger->Info("FPS Counter render callback reached: enabled=%d fontReady=%d sautils=%d",
+            g_fpsCounter ? g_fpsCounter->GetInt() : -1,
+            g_fpsFontReady ? 1 : 0,
+            g_sautils ? 1 : 0);
         callbackLogged = true;
     }
+
+    if(!g_fpsCounter || g_fpsCounter->GetInt() == 0 ||
+       !g_sautils || !g_fpsFontReady)
+        return;
 
     const float fps = g_sautils->GetCurrentFPS();
     if(!(fps >= 0.0f && fps <= 999.9f))
