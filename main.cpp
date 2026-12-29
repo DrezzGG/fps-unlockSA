@@ -56,7 +56,7 @@ static void* g_mainCamera = nullptr;
 
 static float GetDesiredFarClipPlane()
 {
-    int percent = g_drawDistance ? g_drawDistance->GetInt() : 100;
+    int percent = g_drawDistance ? g_drawDistance->GetInt() : 250;
     if(percent < 0) percent = 0;
     if(percent > 300) percent = 300;
     float distance = 30000.0f * ((float)percent / 100.0f);
@@ -335,7 +335,7 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         kPostFx, OnGenericSettingChanged, g_postFx);
 
     sautils->AddSliderItem(g_boosterTab, "Draw Distance",
-        g_drawDistance ? g_drawDistance->GetInt() : 100,
+        g_drawDistance ? g_drawDistance->GetInt() : 250,
         0, 300, OnDrawDistanceChanged, OnPercentDraw, nullptr);
 
     sautils->AddClickableItem(g_boosterTab, "Shadow Quality",
@@ -377,7 +377,7 @@ ON_MOD_LOAD()
     g_lodDistance = cfg->Bind("LODDistance", 100, "General");
     g_fixPhysics = cfg->Bind("FixPhysicsHighFPS", 0, "General");
     g_postFx = cfg->Bind("PostFx", 2, "General");
-    g_drawDistance = cfg->Bind("DrawDistance", 100, "General");
+    g_drawDistance = cfg->Bind("DrawDistance", 250, "General");
     g_shadowQuality = cfg->Bind("ShadowQuality", 2, "General");
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
     g_fastRenderThread = cfg->Bind("FastRenderThread", 0, "General");
@@ -389,7 +389,7 @@ ON_MOD_LOAD()
     NormalizeIntSetting(g_lodDistance, 100, 0, 100, "LODDistance");
     NormalizeIntSetting(g_fixPhysics, 0, 0, 1, "FixPhysicsHighFPS");
     NormalizeIntSetting(g_postFx, 2, 0, 3, "PostFx");
-    NormalizeIntSetting(g_drawDistance, 100, 0, 300, "DrawDistance");
+    NormalizeIntSetting(g_drawDistance, 250, 0, 300, "DrawDistance");
     NormalizeIntSetting(g_shadowQuality, 2, 0, 2, "ShadowQuality");
     NormalizeIntSetting(g_framePacing, 0, 0, 1, "FramePacing");
     NormalizeIntSetting(g_fastRenderThread, 0, 0, 1, "FastRenderThread");
@@ -450,7 +450,7 @@ ON_ALL_MODS_LOAD()
         g_nativeFarClipPlane ? "OK" : "missing",
         g_nativeDrawLodDistance ? "OK" : "missing");
 
-    ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 100);
+    ApplyDrawDistance(g_drawDistance ? g_drawDistance->GetInt() : 250);
     ApplyLodDistance(g_lodDistance ? g_lodDistance->GetInt() : 100);
 
     ISAUtils* sautils = (ISAUtils*)GetInterface("SAUtils");
