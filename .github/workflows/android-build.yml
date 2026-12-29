@@ -1,4 +1,4 @@
-name: Build VSyinc Limiter
+name: Build Drezz Booster
 
 on:
   push:
@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: VSyincLimiter-${{ matrix.abi }}
-          path: libs/${{ matrix.abi }}/libVSyinc*.so
+          name: DrezzBooster-${{ matrix.abi }}
+          path: libs/${{ matrix.abi }}/libDrezzBooster*.so
           if-no-files-found: error
           retention-days: 14
