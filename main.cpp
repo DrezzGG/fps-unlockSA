@@ -27,7 +27,6 @@ static ConfigEntry* g_drawDistance = nullptr;
 static ConfigEntry* g_shadowQuality = nullptr;
 static ConfigEntry* g_framePacing = nullptr;
 static ConfigEntry* g_fpsCounter = nullptr;
-static ConfigEntry* g_configPreset = nullptr;
 
 static uintptr_t g_gtasa = 0;
 static eTypeOfSettings g_boosterTab = SetType_Mods;
@@ -36,7 +35,6 @@ static char g_valueText[32] = {0};
 static const char* const kOnOff[] = {"Off", "On"};
 static const char* const kPostFx[] = {"Off", "Low", "Medium", "High"};
 static const char* const kShadowQuality[] = {"Off", "Low", "High"};
-static const char* const kPresets[] = {"Default", "Performance", "Balanced", "Quality"};
 
 static int ClampValue(int value, int minValue, int maxValue)
 {
@@ -141,9 +139,9 @@ DECL_HOOK(EGLBoolean, SwapBuffers, EGLDisplay display, EGLSurface surface)
 
 static void RegisterBoosterSettings(ISAUtils* sautils)
 {
-    // The icon name is resolved from the game's mobile.txt texture database.
-    // menu_mainsettings is a known-safe built-in fallback texture.
-    g_boosterTab = sautils->AddSettingsTab("Drezz Booster", "menu_mainsettings");
+    // Use the built-in GTA SA Display tab icon from mobile.txt, not the
+    // generic main-settings/gear icon.
+    g_boosterTab = sautils->AddSettingsTab("Drezz Booster", "menu_display");
 
     sautils->AddSliderItem(g_boosterTab, "Framerate",
         g_framerate ? ClampFramerate(g_framerate->GetInt()) : 120,
@@ -177,9 +175,6 @@ static void RegisterBoosterSettings(ISAUtils* sautils)
         g_fpsCounter ? g_fpsCounter->GetInt() : 0, 0, 1,
         kOnOff, OnGenericSettingChanged, g_fpsCounter);
 
-    sautils->AddClickableItem(g_boosterTab, "Config Preset",
-        g_configPreset ? g_configPreset->GetInt() : 0, 0, 3,
-        kPresets, OnGenericSettingChanged, g_configPreset);
 
     logger->Info("Drezz Booster tab registered with all planned settings");
 }
@@ -196,7 +191,6 @@ ON_MOD_LOAD()
     g_shadowQuality = cfg->Bind("ShadowQuality", 2, "General");
     g_framePacing = cfg->Bind("FramePacing", 0, "General");
     g_fpsCounter = cfg->Bind("FPSCounter", 0, "General");
-    g_configPreset = cfg->Bind("ConfigPreset", 0, "General");
 
     if(g_framerate) g_framerate->Clamp(20, 120);
     if(g_lodScale) g_lodScale->Clamp(0, 250);
@@ -206,7 +200,6 @@ ON_MOD_LOAD()
     if(g_shadowQuality) g_shadowQuality->Clamp(0, 2);
     if(g_framePacing) g_framePacing->Clamp(0, 1);
     if(g_fpsCounter) g_fpsCounter->Clamp(0, 1);
-    if(g_configPreset) g_configPreset->Clamp(0, 3);
     cfg->Save();
 
     void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
