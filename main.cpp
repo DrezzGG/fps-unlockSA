@@ -62,7 +62,10 @@ static bool ApplyNativeFramerate(int value)
     aml->Write32(g_gtasa + 0x70A458, limitInstruction);
 #endif
 
-    logger->Info("Framerate applied: %s", value == 120 ? "Unlimited" : g_framerateText);
+    if(value == 120)
+        logger->Info("Framerate applied: Unlimited");
+    else
+        logger->Info("Framerate applied: %d FPS", value);
     return true;
 }
 
