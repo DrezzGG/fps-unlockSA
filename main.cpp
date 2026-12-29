@@ -303,18 +303,21 @@ static int GetShadowPixelScale()
     return g_shadowPixelScale ? ClampValue(g_shadowPixelScale->GetInt(), 0, 100) : 100;
 }
 
-static void* HookShadowCameraCreate(void* shadowCamera, int resolution)
+static void* HookShadowCameraCreate(void* shadowCamera, int resolutionPower)
 {
     if(!g_originalShadowCameraCreate) return nullptr;
 
     const int percent = GetShadowPixelScale();
-    const int scaledResolution = booster::ScaleShadowResolution(resolution, percent);
-    if(scaledResolution != resolution)
-    {
-        BoosterLog("Shadow Pixel Scale: %d%% (resolution %d -> %d)",
-                   percent, resolution, scaledResolution);
-    }
-    return g_originalShadowCameraCreate(shadowCamera, scaledResolution);
+    const int scaledPower = booster::ScaleShadowResolutionPower(resolutionPower, percent);
+    const int nativePixels = resolutionPower >= 0 && resolutionPower <= 30
+        ? (1 << resolutionPower) : 0;
+    const int scaledPixels = scaledPower >= 0 && scaledPower <= 30
+        ? (1 << scaledPower) : 0;
+
+    BoosterLog("CShadowCamera::Create called: %d%%, power %d -> %d, raster %dx%d -> %dx%d",
+               percent, resolutionPower, scaledPower,
+               nativePixels, nativePixels, scaledPixels, scaledPixels);
+    return g_originalShadowCameraCreate(shadowCamera, scaledPower);
 }
 
 static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
@@ -326,7 +329,7 @@ static void OnShadowPixelScaleChanged(int oldValue, int newValue, void* data)
 
     g_shadowPixelScale->SetInt(newValue);
     cfg->Save();
-    BoosterLog("Shadow Pixel Scale saved: %d%%; applies when a shadow camera is created",
+    BoosterLog("Shadow Pixel Scale saved: %d%%; restart GTA SA to recreate native shadow rasters",
                newValue);
 }
 

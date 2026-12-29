@@ -24,14 +24,17 @@ int main()
     assert(booster::ClampInt(INT_MAX, 20, 240) == 240);
     assert(booster::ClampInt(INT_MIN, 20, 240) == 20);
 
-    assert(booster::ScaleShadowResolution(1024, 100) == 1024);
-    assert(booster::ScaleShadowResolution(1024, 75) == 768);
-    assert(booster::ScaleShadowResolution(1024, 50) == 512);
-    assert(booster::ScaleShadowResolution(1024, 25) == 256);
-    assert(booster::ScaleShadowResolution(1024, 0) == 1);
-    assert(booster::ScaleShadowResolution(3, 25) == 1);
-    assert(booster::ScaleShadowResolution(1024, 150) == 1024);
-    assert(booster::ScaleShadowResolution(0, 50) == 0);
+    // CShadowCamera::Create receives a power-of-two exponent, not pixels.
+    // 9 means 512x512, 8 means 256x256, and 4 means 16x16.
+    assert(booster::ScaleShadowResolutionPower(9, 100) == 9);
+    assert(booster::ScaleShadowResolutionPower(9, 75) == 9);
+    assert(booster::ScaleShadowResolutionPower(9, 50) == 8);
+    assert(booster::ScaleShadowResolutionPower(9, 25) == 7);
+    assert(booster::ScaleShadowResolutionPower(9, 0) == 0);
+    assert(booster::ScaleShadowResolutionPower(4, 50) == 3);
+    assert(booster::ScaleShadowResolutionPower(4, 10) == 1);
+    assert(booster::ScaleShadowResolutionPower(0, 50) == 0);
+    assert(booster::ScaleShadowResolutionPower(31, 50) == 31);
 
     return 0;
 }
